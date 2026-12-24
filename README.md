@@ -24,18 +24,33 @@
 
 ## Установка
 
-### Из готового релиза
+### 1. Онлайн через репозиторий плагинов Jellyfin (рекомендуется)
 
-1. Скачайте `Jellyfin.Plugin.TorrServer.dll` со страницы [Releases](https://github.com/zaeboba/jellyfin_torrserver/releases).
-2. Скопируйте файл в папку плагинов Jellyfin (например, `<jellyfin-config>/plugins/TorrServerSync/`).
+Сборка не требуется — плагин устанавливается и обновляется прямо из веб-интерфейса Jellyfin:
+
+1. В Jellyfin откройте **Панель управления → Плагины → Репозитории** (вкладка сверху или значок шестерёнки) и нажмите **«+»**.
+2. Заполните поля:
+   - **Название репозитория:** `TorrServer Sync`
+   - **URL репозитория:**
+     ```text
+     [https://raw.githubusercontent.com/zaeboba/jellyfin_torrserver/main/manifest.json](https://raw.githubusercontent.com/zaeboba/jellyfin_torrserver/main/manifest.json)
+     ```
+3. Нажмите **Сохранить**.
+4. Перейдите на вкладку **Каталог** (при необходимости обновите страницу `Ctrl+Shift+R`), найдите **TorrServer Sync** в категории **General**, выберите последнюю версию и нажмите **Установить**.
+5. Перезапустите Jellyfin.
+
+### 2. Ручная установка из готового релиза
+
+1. Скачайте архив `Jellyfin.Plugin.TorrServer_*.zip` со страницы [Releases](https://github.com/zaeboba/jellyfin_torrserver/releases).
+2. Распакуйте `Jellyfin.Plugin.TorrServer.dll` в папку плагинов Jellyfin (например, `<jellyfin-config>/plugins/TorrServerSync/`).
 3. Перезапустите Jellyfin.
 
-### Сборка из исходников
+### 3. Сборка из исходников
 
 Требуется [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0):
 
 ```bash
-git clone https://github.com/zaeboba/jellyfin_torrserver.git
+git clone [https://github.com/zaeboba/jellyfin_torrserver.git](https://github.com/zaeboba/jellyfin_torrserver.git)
 cd jellyfin_torrserver
 dotnet publish Jellyfin.Plugin.TorrServer.csproj -c Release -o publish
 ```
@@ -59,7 +74,8 @@ dotnet publish Jellyfin.Plugin.TorrServer.csproj -c Release -o publish
 - `Services/StrmParser.cs` — разбор структуры файлов и построение дерева `.strm`.
 - `Configuration/configPage.html` и `Configuration/app.js` — веб-интерфейс плагина (ES-модуль, встроенный в сборку как `EmbeddedResource`).
 - `Configuration/PluginConfiguration.cs` — модель настроек плагина.
+- `manifest.json` — манифест репозитория плагинов для установки через каталог Jellyfin.
 
 ## Лицензия
 
-MIT (см. файл `LICENSE`).
+См. файл [LICENSE](LICENSE).
