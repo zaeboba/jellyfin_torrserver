@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -23,6 +24,10 @@ public class TorrServerController : ControllerBase
     private readonly ILogger<TorrServerController> _logger;
 
     private static readonly Regex LinkHashRx = new(@"[?&]link=([a-fA-F0-9]{32,64}|urn:btih:[^&\s]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex SafeUsernameRx = new(@"^[a-zA-Z0-9_]{1,40}$", RegexOptions.Compiled);
+    private static readonly Regex ImgSrcRx = new(@"<img[^>]+src=""([^""]+)""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex HtmlTagRx = new(@"<[^>]+>", RegexOptions.Compiled);
+    private static readonly ConcurrentDictionary<string, (DateTimeOffset ExpiresAt, object Payload)> LetterboxdCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly string[] PosterNames = { "poster.jpg", "poster.jpeg", "poster.png", "poster.webp", "folder.jpg", "folder.png" };
     private static readonly string[] FanartNames = { "fanart.jpg", "fanart.jpeg", "fanart.png", "fanart.webp", "backdrop.jpg", "backdrop.png" };
     private static readonly Dictionary<string, string> MimeToExt = new(StringComparer.OrdinalIgnoreCase)
@@ -471,6 +476,7 @@ public class TorrServerController : ControllerBase
 
             if (req.StrmFiles != null)
             {
+                var dirsToCheck = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var sf in req.StrmFiles)
                 {
                     if (string.IsNullOrWhiteSpace(sf.RelPath) || !sf.RelPath.EndsWith(".strm", StringComparison.OrdinalIgnoreCase))
@@ -478,10 +484,48 @@ public class TorrServerController : ControllerBase
                         continue;
                     }
 
-                    var target = EnsureInsideRoot(baseFull, sf.RelPath);
-                    var parent = Path.GetDirectoryName(target);
-                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                    await System.IO.File.WriteAllTextAsync(target, (sf.Content ?? string.Empty).Trim() + Environment.NewLine, Encoding.UTF8);
+                    var oldRel = sf.RelPath.Replace('\\', '/').TrimStart('/');
+                    var oldTarget = EnsureInsideRoot(baseFull, oldRel);
+
+                    var rawNew = string.IsNullOrWhiteSpace(sf.NewRelPath) ? oldRel : sf.NewRelPath.Trim();
+                    rawNew = rawNew.Replace('\\', '/').TrimStart('/');
+                    if (!rawNew.EndsWith(".strm", StringComparison.OrdinalIgnoreCase))
+                    {
+                        rawNew += ".strm";
+                    }
+
+                    var newTarget = EnsureInsideRoot(baseFull, rawNew);
+                    var newParent = Path.GetDirectoryName(newTarget);
+                    if (!string.IsNullOrEmpty(newParent)) Directory.CreateDirectory(newParent);
+
+                    await System.IO.File.WriteAllTextAsync(newTarget, (sf.Content ?? string.Empty).Trim() + Environment.NewLine, Encoding.UTF8);
+
+                    if (!string.Equals(oldTarget, newTarget, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(oldTarget))
+                    {
+                        System.IO.File.Delete(oldTarget);
+                        var oldParent = Path.GetDirectoryName(oldTarget);
+                        if (!string.IsNullOrEmpty(oldParent)) dirsToCheck.Add(oldParent);
+                    }
+                }
+
+                // Clean up empty subfolders created by renamed/moved .strm files
+                var normalizedBase = Path.GetFullPath(baseFull).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                foreach (var dir in dirsToCheck.OrderByDescending(d => d.Length))
+                {
+                    try
+                    {
+                        var normDir = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                        if (!string.Equals(normDir, normalizedBase, StringComparison.OrdinalIgnoreCase)
+                            && Directory.Exists(normDir)
+                            && !Directory.EnumerateFileSystemEntries(normDir).Any())
+                        {
+                            Directory.Delete(normDir);
+                        }
+                    }
+                    catch
+                    {
+                        // ignore cleanup error
+                    }
                 }
             }
 
@@ -515,6 +559,101 @@ public class TorrServerController : ControllerBase
         }
     }
 
+    // ---------- Letterboxd RSS Recommendations ----------
+
+    [HttpGet("Letterboxd")]
+    public async Task<ActionResult> GetLetterboxd([FromQuery] string? username, [FromQuery] bool refresh = false)
+    {
+        var user = string.IsNullOrWhiteSpace(username)
+            ? (Plugin.Instance?.Configuration?.LetterboxdUsername ?? "official")
+            : username.Trim().TrimStart('@');
+        if (!SafeUsernameRx.IsMatch(user))
+        {
+            return BadRequest(new { error = "Invalid Letterboxd username" });
+        }
+
+        if (!refresh && LetterboxdCache.TryGetValue(user, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
+        {
+            return Ok(cached.Payload);
+        }
+
+        try
+        {
+            using var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(15);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; JellyfinTorrServerSync/3.1)");
+
+            var url = $"https://letterboxd.com/{user}/rss/";
+            using var resp = await client.GetAsync(url);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return StatusCode((int)resp.StatusCode, new { error = $"Letterboxd returned HTTP {(int)resp.StatusCode}" });
+            }
+
+            var xml = await resp.Content.ReadAsStringAsync();
+            var doc = XDocument.Parse(xml);
+            XNamespace lb = "https://letterboxd.com";
+            XNamespace tmdb = "https://themoviedb.org";
+            XNamespace dc = "http://purl.org/dc/elements/1.1/";
+
+            var channelTitle = doc.Root?.Element("channel")?.Element("title")?.Value ?? $"Letterboxd - {user}";
+            var items = new List<object>();
+
+            foreach (var item in doc.Descendants("item"))
+            {
+                var filmTitle = item.Element(lb + "filmTitle")?.Value?.Trim();
+                var rawTitle = item.Element("title")?.Value?.Trim() ?? string.Empty;
+                var link = item.Element("link")?.Value?.Trim() ?? string.Empty;
+                var year = item.Element(lb + "filmYear")?.Value?.Trim() ?? string.Empty;
+                var rating = item.Element(lb + "memberRating")?.Value?.Trim() ?? string.Empty;
+                var watchedDate = item.Element(lb + "watchedDate")?.Value?.Trim() ?? string.Empty;
+                var tmdbId = item.Element(tmdb + "movieId")?.Value?.Trim() ?? string.Empty;
+                var creator = item.Element(dc + "creator")?.Value?.Trim() ?? user;
+                var descHtml = item.Element("description")?.Value ?? string.Empty;
+                var guid = item.Element("guid")?.Value ?? string.Empty;
+                var isList = guid.Contains("letterboxd-list-", StringComparison.OrdinalIgnoreCase);
+
+                var poster = string.Empty;
+                var imgMatch = ImgSrcRx.Match(descHtml);
+                if (imgMatch.Success) poster = imgMatch.Groups[1].Value;
+
+                var summary = System.Net.WebUtility.HtmlDecode(HtmlTagRx.Replace(descHtml, " "));
+                summary = Regex.Replace(summary, @"\s+", " ").Trim();
+                if (summary.Length > 220) summary = summary[..220].TrimEnd() + "…";
+
+                if (isList && string.IsNullOrEmpty(filmTitle)) continue;
+
+                items.Add(new
+                {
+                    title = string.IsNullOrEmpty(filmTitle) ? rawTitle : filmTitle,
+                    year,
+                    rating,
+                    link,
+                    poster,
+                    tmdbId,
+                    watchedDate,
+                    summary,
+                    creator
+                });
+            }
+
+            var payload = new
+            {
+                username = user,
+                channelTitle,
+                fetchedAt = DateTimeOffset.UtcNow,
+                items
+            };
+
+            LetterboxdCache[user] = (DateTimeOffset.UtcNow.AddMinutes(15), payload);
+            return Ok(payload);
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(502, new { error = ex.Message });
+        }
+    }
+
     // ---------- Вспомогательные методы ----------
 
     private ExportPlan BuildPlanFromRequest(TorrServerNode node, ExportRequest req)
@@ -541,7 +680,8 @@ public class TorrServerController : ControllerBase
             req.Kind ?? "auto",
             req.CustomFolderName,
             req.ReplaceSpacesWithUnderscore,
-            sources);
+            sources,
+            req.DefaultSeason);
     }
 
     private TorrServerNode? FindNode(string serverId)
@@ -862,6 +1002,7 @@ public class ExportRequest
     public string TorrentTitle { get; set; } = string.Empty;
     public string Hash { get; set; } = string.Empty;
     public string Kind { get; set; } = "auto";
+    public int DefaultSeason { get; set; } = 1;
     public string? CustomFolderName { get; set; }
     public bool ReplaceSpacesWithUnderscore { get; set; } = true;
     public bool OverwriteExisting { get; set; } = true;
@@ -875,6 +1016,7 @@ public class ExportRequest
 public class StrmEditDto
 {
     public string RelPath { get; set; } = string.Empty;
+    public string? NewRelPath { get; set; }
     public string Content { get; set; } = string.Empty;
 }
 

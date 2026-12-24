@@ -1,21 +1,310 @@
 const PLUGIN_ID = "a7b4c2d1-9e8f-4a3b-8c1d-2e3f4a5b6c7d";
+const LANG_KEY = "ts_sync_lang";
+
+const I18N = {
+    en: {
+        eyebrow: "Jellyfin Plugin · TorrServer Collection",
+        subtitle: "Manage remote torrents, export clean Jellyfin .strm libraries, and browse Letterboxd picks",
+        refresh: "Refresh",
+        tab_torrents: "Torrents",
+        tab_library: "STRM Library",
+        tab_letterboxd: "Letterboxd Picks",
+        tab_settings: "Servers & Settings",
+        step_1: "Add a magnet link or drop a .torrent file",
+        step_2: "Wait for live metadata refresh (auto-polling)",
+        step_3: "Click a card to preview & export .strm",
+        ph_magnet: "Paste magnet link (magnet:?xt=urn:btih:...)",
+        ph_magnet_title: "Title (optional)",
+        btn_add_magnet: "Add magnet",
+        btn_upload_torrent: "Upload .torrent",
+        dropzone: "Drop a .torrent file here or click “Upload .torrent”",
+        btn_stop_live: "Stop",
+        ph_search_torrents: "Search by title or hash...",
+        live_auto: "Live",
+        live_on: "Live ON",
+        live_polling: "Waiting for metadata from TorrServer… live refresh active ({sec}s)",
+        live_added: "Torrent added — refreshing list live…",
+        live_ready: "Torrent metadata updated!",
+        ph_search_lib: "Search local folders...",
+        filter_all: "All types",
+        filter_movies: "Movies",
+        filter_tv: "TV Shows",
+        btn_rescan: "Rescan disk",
+        ph_lb_user: "Letterboxd username",
+        btn_lb_load: "Load feed",
+        btn_lb_refresh: "Refresh",
+        ph_lb_filter: "Filter films...",
+        btn_add_server: "+ Add TorrServer",
+        btn_save_config: "Save settings",
+        lbl_autoscan: "Automatically scan Jellyfin library after export or edit",
+        lbl_def_movies: "Default movies folder",
+        lbl_def_tv: "Default TV shows folder",
+        no_servers_opt: "No servers (add one in Settings)",
+        no_servers_empty: "Open “Servers & Settings”, add your TorrServer node, and click “Save settings”.",
+        loading_torrents: "Loading torrents from {name}…",
+        load_torrents_err: "Failed to load torrents: {msg}",
+        no_torrents: "No torrents found. Paste a magnet link or drop a .torrent file above.",
+        shown_count: "Showing {shown} of {total}",
+        in_library: "Exported",
+        kind_movie: "Movie",
+        kind_tv: "TV",
+        click_to_export: "Click to preview & export .strm",
+        checking: "Checking…",
+        not_checked: "Not checked",
+        no_server: "No server",
+        scanning_disk: "Scanning local folders…",
+        scan_err: "Scan error: {msg}",
+        found_count: "Found: {n}",
+        no_local: "No .strm files found in configured library folders yet.",
+        export_title: "Export to STRM: {title}",
+        close: "Close",
+        folder_name: "Folder name (and .strm name for single movie)",
+        content_type: "Content type (auto: 1–3 files = movie, 4+ = TV)",
+        kind_auto: "Auto detect",
+        default_season: "Default season",
+        opt_underscore: "Replace spaces with _",
+        opt_overwrite: "Overwrite existing .strm",
+        opt_save_nfo: "Create movie.nfo / tvshow.nfo",
+        nfo_title: "Title (NFO)",
+        nfo_orig: "Original title",
+        nfo_year: "Year",
+        nfo_rating: "Rating",
+        nfo_genres: "Genres (comma-separated)",
+        nfo_plot: "Plot / Overview",
+        upload_poster: "Upload poster.jpg",
+        upload_fanart: "Upload fanart.jpg",
+        replace_poster: "Replace poster ({cur})",
+        replace_fanart: "Replace fanart ({cur})",
+        none: "none",
+        torrent_files: "Video files in torrent ({n})",
+        no_video_files: "No video files yet — TorrServer may still be fetching metadata.",
+        preview_label: "Disk structure preview (Jellyfin-ready)",
+        calculating: "Calculating…",
+        pick_one_file: "Select at least one file.",
+        preview_type: "Type",
+        preview_folder: "Folder",
+        preview_err: "Preview error: {msg}",
+        btn_del_torrent: "Delete from TorrServer",
+        btn_refresh_preview: "Refresh preview",
+        btn_do_export: "Export .strm to disk",
+        edit_title: "Edit: {name}",
+        path_label: "Path",
+        strm_files_label: "STRM files ({n})",
+        col_filename: "Relative path / filename (.strm)",
+        col_url: "Stream URL",
+        btn_auto_organize: "Auto-organize S01E01",
+        btn_del_local: "Delete folder",
+        btn_save_local: "Save changes",
+        btn_check_alive: "Check alive",
+        btn_delete: "Delete",
+        srv_name: "Name",
+        srv_url: "URL (e.g. http://torrserver:8090)",
+        srv_user: "Username (if --httpauth)",
+        srv_pass: "Password",
+        srv_movies: "Movies folder (.strm)",
+        srv_tv: "TV shows folder (.strm)",
+        srv_embed_auth: "Embed username:password into .strm URLs (required if TorrServer uses Basic Auth)",
+        no_servers_settings: "No servers added yet. Click “+ Add TorrServer”.",
+        toast_add_server_first: "Add a TorrServer in Settings first",
+        toast_paste_magnet: "Paste a magnet link first",
+        toast_magnet_added: "Magnet added — watching for live updates",
+        toast_uploaded: ".torrent uploaded to {name} — watching for live updates",
+        toast_export_ok: "Done! Wrote {n} .strm file(s) to {dir}",
+        toast_export_err: "Export failed: {msg}",
+        toast_select_files: "Select at least one file to export",
+        toast_deleted_torrent: "Torrent deleted from TorrServer",
+        toast_saved_local: "Metadata & .strm files saved",
+        toast_deleted_folder: "Folder deleted",
+        toast_saved_cfg: "Settings saved",
+        toast_copied: "Copied: {text}",
+        toast_organized: "Suggested clean SxxExx paths — review and click Save",
+        confirm_del_torrent: "Delete “{title}” from TorrServer?",
+        confirm_del_folder: "Permanently delete folder {path}?",
+        lb_loading: "Loading Letterboxd RSS for @{user}…",
+        lb_empty: "No films found in this Letterboxd feed.",
+        lb_meta: "{title} · {n} film(s)",
+        lb_err: "Failed to load Letterboxd feed: {msg}",
+        lb_open: "Letterboxd",
+        lb_copy: "Copy title",
+        lb_search_hint: "Use copy to quickly search magnets/torrents for this title",
+        err_apiclient: "ApiClient unavailable — refresh with Ctrl+Shift+R."
+    },
+    ru: {
+        eyebrow: "Плагин Jellyfin · Коллекция TorrServer",
+        subtitle: "Управление раздачами, чистый экспорт .strm для Jellyfin и подборки Letterboxd",
+        refresh: "Обновить",
+        tab_torrents: "Торренты",
+        tab_library: "Медиатека STRM",
+        tab_letterboxd: "Рекомендации Letterboxd",
+        tab_settings: "Серверы и настройки",
+        step_1: "Добавьте magnet-ссылку или перетащите .torrent",
+        step_2: "Дождитесь авто-обновления метаданных (Live)",
+        step_3: "Нажмите на карточку для предпросмотра и экспорта",
+        ph_magnet: "Вставьте magnet-ссылку (magnet:?xt=urn:btih:...)",
+        ph_magnet_title: "Название (необязательно)",
+        btn_add_magnet: "Добавить magnet",
+        btn_upload_torrent: "Загрузить .torrent",
+        dropzone: "Перетащите .torrent файл сюда или нажмите «Загрузить .torrent»",
+        btn_stop_live: "Стоп",
+        ph_search_torrents: "Поиск по названию или hash...",
+        live_auto: "Live",
+        live_on: "Live ВКЛ",
+        live_polling: "Ждём метаданные от TorrServer… live-обновление активно ({sec}с)",
+        live_added: "Торрент добавлен — обновляем список в прямом эфире…",
+        live_ready: "Метаданные торрента обновились!",
+        ph_search_lib: "Поиск в локальных папках...",
+        filter_all: "Все типы",
+        filter_movies: "Фильмы",
+        filter_tv: "Сериалы",
+        btn_rescan: "Пересканировать диск",
+        ph_lb_user: "Ник на Letterboxd",
+        btn_lb_load: "Загрузить",
+        btn_lb_refresh: "Обновить",
+        ph_lb_filter: "Фильтр по названию...",
+        btn_add_server: "+ Добавить TorrServer",
+        btn_save_config: "Сохранить настройки",
+        lbl_autoscan: "Автоматически сканировать медиатеку Jellyfin после экспорта/редактирования",
+        lbl_def_movies: "Папка фильмов по умолчанию",
+        lbl_def_tv: "Папка сериалов по умолчанию",
+        no_servers_opt: "Нет серверов (добавьте в настройках)",
+        no_servers_empty: "Откройте «Серверы и настройки», добавьте TorrServer и нажмите «Сохранить настройки».",
+        loading_torrents: "Загрузка раздач с {name}…",
+        load_torrents_err: "Не удалось загрузить торренты: {msg}",
+        no_torrents: "Торренты не найдены. Добавьте magnet-ссылку или .torrent файл выше.",
+        shown_count: "Показано: {shown} из {total}",
+        in_library: "В медиатеке",
+        kind_movie: "Фильм",
+        kind_tv: "Сериал",
+        click_to_export: "Нажмите для экспорта в .strm",
+        checking: "Проверка…",
+        not_checked: "Не проверен",
+        no_server: "Нет сервера",
+        scanning_disk: "Сканирование папок на диске…",
+        scan_err: "Ошибка сканирования: {msg}",
+        found_count: "Найдено: {n}",
+        no_local: "В указанных папках пока не найдено .strm файлов.",
+        export_title: "Экспорт в STRM: {title}",
+        close: "Закрыть",
+        folder_name: "Имя папки (и имя .strm для одиночного фильма)",
+        content_type: "Тип контента (авто: 1–3 видео = фильм, 4+ = сериал)",
+        kind_auto: "Авто",
+        default_season: "Сезон по умолчанию",
+        opt_underscore: "Заменять пробелы на _",
+        opt_overwrite: "Перезаписывать существующие .strm",
+        opt_save_nfo: "Создать movie.nfo / tvshow.nfo",
+        nfo_title: "Название для NFO",
+        nfo_orig: "Оригинальное название",
+        nfo_year: "Год",
+        nfo_rating: "Рейтинг",
+        nfo_genres: "Жанры (через запятую)",
+        nfo_plot: "Описание",
+        upload_poster: "Загрузить poster.jpg",
+        upload_fanart: "Загрузить fanart.jpg",
+        replace_poster: "Заменить poster ({cur})",
+        replace_fanart: "Заменить fanart ({cur})",
+        none: "нет",
+        torrent_files: "Видеофайлы в торренте ({n})",
+        no_video_files: "Видеофайлы ещё не подгрузились — TorrServer может получать метаданные.",
+        preview_label: "Предпросмотр структуры (под Jellyfin)",
+        calculating: "Расчёт…",
+        pick_one_file: "Выберите хотя бы один файл.",
+        preview_type: "Тип",
+        preview_folder: "Папка",
+        preview_err: "Ошибка предпросмотра: {msg}",
+        btn_del_torrent: "Удалить из TorrServer",
+        btn_refresh_preview: "Обновить дерево",
+        btn_do_export: "Экспортировать .strm",
+        edit_title: "Редактирование: {name}",
+        path_label: "Путь",
+        strm_files_label: "STRM файлы ({n})",
+        col_filename: "Относительный путь / имя файла (.strm)",
+        col_url: "Ссылка потока (URL)",
+        btn_auto_organize: "Авто-формат S01E01",
+        btn_del_local: "Удалить папку",
+        btn_save_local: "Сохранить изменения",
+        btn_check_alive: "Проверить alive",
+        btn_delete: "Удалить",
+        srv_name: "Название",
+        srv_url: "URL (например http://torrserver:8090)",
+        srv_user: "Логин (если --httpauth)",
+        srv_pass: "Пароль",
+        srv_movies: "Папка фильмов (.strm)",
+        srv_tv: "Папка сериалов (.strm)",
+        srv_embed_auth: "Вшивать логин:пароль в URL внутри .strm (нужно при Basic Auth)",
+        no_servers_settings: "Серверы пока не добавлены. Нажмите «+ Добавить TorrServer».",
+        toast_add_server_first: "Сначала добавьте TorrServer в настройках",
+        toast_paste_magnet: "Вставьте magnet-ссылку",
+        toast_magnet_added: "Magnet добавлен — ждём live-обновления",
+        toast_uploaded: ".torrent загружен в {name} — ждём live-обновления",
+        toast_export_ok: "Готово! Записано {n} .strm в {dir}",
+        toast_export_err: "Ошибка экспорта: {msg}",
+        toast_select_files: "Выберите хотя бы один файл",
+        toast_deleted_torrent: "Торрент удалён из TorrServer",
+        toast_saved_local: "Метаданные и .strm сохранены",
+        toast_deleted_folder: "Папка удалена",
+        toast_saved_cfg: "Настройки сохранены",
+        toast_copied: "Скопировано: {text}",
+        toast_organized: "Предложены имена SxxExx — проверьте и нажмите «Сохранить»",
+        confirm_del_torrent: "Удалить «{title}» из TorrServer?",
+        confirm_del_folder: "Полностью удалить папку {path}?",
+        lb_loading: "Загрузка ленты Letterboxd @{user}…",
+        lb_empty: "В этой ленте Letterboxd пока нет фильмов.",
+        lb_meta: "{title} · фильмов: {n}",
+        lb_err: "Ошибка загрузки Letterboxd: {msg}",
+        lb_open: "Letterboxd",
+        lb_copy: "Копировать",
+        lb_search_hint: "Скопируйте название для быстрого поиска раздачи",
+        err_apiclient: "ApiClient недоступен — обновите страницу (Ctrl+Shift+R)."
+    }
+};
+
+function getInitialLang() {
+    try {
+        const saved = localStorage.getItem(LANG_KEY);
+        if (saved === "ru" || saved === "en") return saved;
+    } catch { /* ignore */ }
+    return "en";
+}
 
 const state = {
+    lang: getInitialLang(),
     config: {
         Servers: [],
         AutoScanLibrary: true,
-        DefaultMoviesPath: "/media/movie",
-        DefaultTvShowsPath: "/media/tvshow"
+        DefaultMoviesPath: "/mediaroot/media/movies",
+        DefaultTvShowsPath: "/mediaroot/media/shows",
+        LetterboxdUsername: "official"
     },
     activeServerId: null,
+    activeTab: "torrents",
     torrents: [],
     localItems: [],
+    lbItems: [],
+    lbChannelTitle: "",
+    lbUser: "official",
     blobUrls: [],
     loadingConfig: false,
-    lastLoadAt: 0
+    lastLoadAt: 0,
+    liveEnabled: false,
+    liveTimer: null,
+    liveStartedAt: 0,
+    liveUntil: 0,
+    liveInFlight: false,
+    liveLastSnapshot: ""
 };
 
 let toastTimer = null;
+
+function t(key, vars) {
+    const dict = I18N[state.lang] || I18N.en;
+    let s = dict[key] ?? I18N.en[key] ?? key;
+    if (vars) {
+        Object.keys(vars).forEach(k => {
+            s = s.replaceAll(`{${k}}`, String(vars[k] ?? ""));
+        });
+    }
+    return s;
+}
 
 function getPage() {
     const pages = document.querySelectorAll("#TorrServerConfigPage");
@@ -30,6 +319,26 @@ function getPage() {
 
 function getApiClient() {
     return window.ApiClient || null;
+}
+
+function applyI18n() {
+    const page = getPage();
+    if (!page) return;
+    page.querySelectorAll("[data-i18n]").forEach(el => {
+        el.textContent = t(el.dataset.i18n);
+    });
+    page.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+        el.placeholder = t(el.dataset.i18nPlaceholder);
+    });
+    page.querySelectorAll(".ts-lang-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.lang === state.lang);
+    });
+    renderServerSelector();
+    updateLiveButton();
+    if (state.activeTab === "torrents" && state.torrents.length >= 0) renderTorrents();
+    if (state.activeTab === "library") renderLocalLibrary();
+    if (state.activeTab === "letterboxd") renderLetterboxd();
+    if (state.activeTab === "settings") renderSettings();
 }
 
 function setBanner(msg) {
@@ -52,15 +361,15 @@ function toast(msg, isError) {
     const el = page.querySelector("#tsToast");
     if (!el) return;
     el.textContent = msg;
-    el.style.borderColor = isError ? "#ef4444" : "#00a4dc";
+    el.style.borderColor = isError ? "#e58e7e" : "#ddb08e";
     el.classList.remove("ts-hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add("ts-hidden"), 3500);
+    toastTimer = setTimeout(() => el.classList.add("ts-hidden"), 3800);
 }
 
 function fmtSize(bytes) {
     if (!bytes) return "";
-    const units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    const units = state.lang === "ru" ? ["Б", "КБ", "МБ", "ГБ", "ТБ"] : ["B", "KB", "MB", "GB", "TB"];
     let i = 0;
     let v = bytes;
     while (v >= 1024 && i < units.length - 1) {
@@ -68,6 +377,14 @@ function fmtSize(bytes) {
         i++;
     }
     return v.toFixed(1) + " " + units[i];
+}
+
+function fmtStars(rating) {
+    const num = parseFloat(rating);
+    if (isNaN(num) || num <= 0) return "";
+    const full = Math.floor(num);
+    const half = num - full >= 0.5 ? "½" : "";
+    return "★".repeat(full) + half;
 }
 
 function esc(str) {
@@ -92,12 +409,12 @@ function normalizeServer(s) {
     return {
         Id: src.Id || src.id || makeId(),
         Name: src.Name ?? src.name ?? "TorrServer",
-        Url: src.Url ?? src.url ?? "http://127.0.0.1:8090",
+        Url: src.Url ?? src.url ?? "http://torrserver:8090",
         Username: src.Username ?? src.username ?? "",
         Password: src.Password ?? src.password ?? "",
         Enabled: src.Enabled ?? src.enabled ?? true,
-        MoviesPath: src.MoviesPath ?? src.moviesPath ?? "/media/movie",
-        TvShowsPath: src.TvShowsPath ?? src.tvShowsPath ?? "/media/tvshow",
+        MoviesPath: src.MoviesPath ?? src.moviesPath ?? "/mediaroot/media/movies",
+        TvShowsPath: src.TvShowsPath ?? src.tvShowsPath ?? "/mediaroot/media/shows",
         EmbedAuthInStrm: src.EmbedAuthInStrm ?? src.embedAuthInStrm ?? true
     };
 }
@@ -110,14 +427,15 @@ function normalizeConfig(cfg) {
     return {
         Servers: rawServers.map(normalizeServer),
         AutoScanLibrary: src.AutoScanLibrary ?? src.autoScanLibrary ?? true,
-        DefaultMoviesPath: src.DefaultMoviesPath ?? src.defaultMoviesPath ?? "/media/movie",
-        DefaultTvShowsPath: src.DefaultTvShowsPath ?? src.defaultTvShowsPath ?? "/media/tvshow"
+        DefaultMoviesPath: src.DefaultMoviesPath ?? src.defaultMoviesPath ?? "/mediaroot/media/movies",
+        DefaultTvShowsPath: src.DefaultTvShowsPath ?? src.defaultTvShowsPath ?? "/mediaroot/media/shows",
+        LetterboxdUsername: src.LetterboxdUsername ?? src.letterboxdUsername ?? "official"
     };
 }
 
 async function fetchPluginConfig() {
     const client = getApiClient();
-    if (!client) throw new Error("ApiClient недоступен — обновите страницу через Ctrl+Shift+R.");
+    if (!client) throw new Error(t("err_apiclient"));
     if (typeof client.getPluginConfiguration === "function") {
         return await client.getPluginConfiguration(PLUGIN_ID);
     }
@@ -125,13 +443,13 @@ async function fetchPluginConfig() {
     const resp = await fetch(client.getUrl(`Plugins/${PLUGIN_ID}/Configuration`), {
         headers: token ? { "Authorization": `MediaBrowser Token="${token}"` } : {}
     });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status} при чтении конфигурации`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     return await resp.json();
 }
 
 async function savePluginConfig(cfg) {
     const client = getApiClient();
-    if (!client) throw new Error("ApiClient недоступен.");
+    if (!client) throw new Error(t("err_apiclient"));
     if (typeof client.updatePluginConfiguration === "function") {
         await client.updatePluginConfiguration(PLUGIN_ID, cfg);
         return;
@@ -145,14 +463,12 @@ async function savePluginConfig(cfg) {
         ),
         body: JSON.stringify(cfg)
     });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status} при сохранении конфигурации`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
 }
 
 async function apiFetch(path, options) {
     const client = getApiClient();
-    if (!client) {
-        throw new Error("ApiClient недоступен — обновите страницу через Ctrl+Shift+R.");
-    }
+    if (!client) throw new Error(t("err_apiclient"));
     const token = typeof client.accessToken === "function" ? client.accessToken() : "";
     const headers = Object.assign(
         token ? { "Authorization": `MediaBrowser Token="${token}"` } : {},
@@ -186,7 +502,7 @@ async function loadLocalImageInto(imgEl, rootPath, folderName, fileName) {
         imgEl.style.display = "block";
         const ph = imgEl.nextElementSibling;
         if (ph) ph.style.display = "none";
-    } catch { /* ignore missing poster */ }
+    } catch { /* ignore */ }
 }
 
 function clearBlobUrls() {
@@ -201,13 +517,16 @@ function getActiveServer() {
 function switchTab(tabName) {
     const page = getPage();
     if (!page) return;
+    state.activeTab = tabName;
     page.querySelectorAll(".ts-tab").forEach(b => {
         b.classList.toggle("active", b.dataset.tab === tabName);
     });
     page.querySelector("#tsTabTorrents").classList.toggle("ts-hidden", tabName !== "torrents");
     page.querySelector("#tsTabLibrary").classList.toggle("ts-hidden", tabName !== "library");
+    page.querySelector("#tsTabLetterboxd").classList.toggle("ts-hidden", tabName !== "letterboxd");
     page.querySelector("#tsTabSettings").classList.toggle("ts-hidden", tabName !== "settings");
     if (tabName === "library") loadLocalLibrary();
+    if (tabName === "letterboxd" && state.lbItems.length === 0) loadLetterboxd(false);
     if (tabName === "settings") renderSettings();
 }
 
@@ -215,10 +534,11 @@ function renderServerSelector() {
     const page = getPage();
     if (!page) return;
     const sel = page.querySelector("#tsActiveServer");
+    if (!sel) return;
     sel.innerHTML = "";
     if (state.config.Servers.length === 0) {
         const opt = document.createElement("option");
-        opt.textContent = "Нет серверов (добавьте в настройках)";
+        opt.textContent = t("no_servers_opt");
         opt.value = "";
         sel.appendChild(opt);
         state.activeServerId = null;
@@ -243,11 +563,11 @@ async function checkActiveStatus() {
     const srv = getActiveServer();
     if (!srv) {
         badge.className = "ts-badge ts-badge-wait";
-        badge.textContent = "NO SERVER";
+        badge.textContent = t("no_server");
         return;
     }
     badge.className = "ts-badge ts-badge-wait";
-    badge.textContent = "Проверка…";
+    badge.textContent = t("checking");
     try {
         const res = await apiFetch("CheckStatus", {
             method: "POST",
@@ -267,23 +587,127 @@ async function checkActiveStatus() {
     }
 }
 
+/* ---------- Live Polling ---------- */
+
+function updateLiveButton() {
+    const page = getPage();
+    if (!page) return;
+    const btn = page.querySelector("#tsBtnToggleLive");
+    const dot = page.querySelector("#tsLiveDot");
+    const bar = page.querySelector("#tsLiveBar");
+    const barText = page.querySelector("#tsLiveBarText");
+    if (!btn || !dot) return;
+
+    const active = !!state.liveTimer;
+    btn.classList.toggle("ts-badge-live", active);
+    dot.classList.toggle("ts-dot-pulse", active);
+    dot.style.color = active ? "var(--ts-accent)" : "var(--ts-muted)";
+    const labelSpan = btn.querySelector("[data-i18n]");
+    if (labelSpan) labelSpan.textContent = active ? t("live_on") : t("live_auto");
+
+    if (bar && barText) {
+        if (active && state.liveUntil > Date.now()) {
+            const sec = Math.max(0, Math.round((Date.now() - state.liveStartedAt) / 1000));
+            barText.textContent = t("live_polling", { sec });
+            bar.classList.remove("ts-hidden");
+        } else {
+            bar.classList.add("ts-hidden");
+        }
+    }
+}
+
+function stopLivePolling() {
+    if (state.liveTimer) {
+        clearInterval(state.liveTimer);
+        state.liveTimer = null;
+    }
+    state.liveUntil = 0;
+    state.liveEnabled = false;
+    updateLiveButton();
+}
+
+function snapshotTorrents(list) {
+    return (list || []).map(x => `${x.hash}:${(x.files || []).length}:${x.size}:${x.stat}:${x.title}`).join("|");
+}
+
+function hasPendingTorrents(list) {
+    return (list || []).some(x => {
+        const files = Array.isArray(x.files) ? x.files : [];
+        const stat = String(x.stat || "").toLowerCase();
+        return files.length === 0 || stat.includes("getting") || stat.includes("preload") || stat.includes("loading") || stat.includes("db");
+    });
+}
+
+function startLivePolling(durationMs = 0) {
+    state.liveEnabled = true;
+    state.liveStartedAt = Date.now();
+    state.liveUntil = durationMs > 0 ? Date.now() + durationMs : 0;
+    if (!state.liveTimer) {
+        state.liveTimer = setInterval(async () => {
+            if (!getPage() || state.activeTab !== "torrents") {
+                updateLiveButton();
+                return;
+            }
+            if (state.liveUntil > 0 && Date.now() > state.liveUntil) {
+                stopLivePolling();
+                return;
+            }
+            await refreshTorrentsSilent();
+            updateLiveButton();
+        }, 1800);
+    }
+    updateLiveButton();
+}
+
+async function refreshTorrentsSilent() {
+    const srv = getActiveServer();
+    if (!srv || state.liveInFlight) return;
+    state.liveInFlight = true;
+    try {
+        const prevCount = state.torrents.length;
+        const prevSnap = state.liveLastSnapshot;
+        const res = await apiFetch("Torrents/" + encodeURIComponent(srv.Id));
+        const next = (res && res.torrents) || [];
+        const nextSnap = snapshotTorrents(next);
+        state.torrents = next;
+        state.liveLastSnapshot = nextSnap;
+        if (nextSnap !== prevSnap) {
+            renderTorrents();
+        }
+        if (state.liveUntil > 0 && next.length >= prevCount && next.length > 0 && !hasPendingTorrents(next) && nextSnap !== prevSnap) {
+            toast(t("live_ready"));
+            // Keep polling a couple seconds more just in case posters/title finish updating
+            state.liveUntil = Math.min(state.liveUntil, Date.now() + 4500);
+        }
+    } catch { /* ignore transient poll failure */ }
+    finally {
+        state.liveInFlight = false;
+    }
+}
+
 async function loadTorrents() {
     const page = getPage();
     if (!page) return;
     const srv = getActiveServer();
     const grid = page.querySelector("#tsTorrentsGrid");
     if (!srv) {
-        grid.innerHTML = `<div class="ts-empty">Перейдите в «Настройки серверов», добавьте свой TorrServer и нажмите «Сохранить настройки».</div>`;
+        grid.innerHTML = `<div class="ts-empty">${esc(t("no_servers_empty"))}</div>`;
         page.querySelector("#tsTorrentsCount").textContent = "";
         return;
     }
-    grid.innerHTML = `<div class="ts-empty">Загрузка списка раздач с ${esc(srv.Name)}…</div>`;
+    if (state.torrents.length === 0) {
+        grid.innerHTML = `<div class="ts-empty">${esc(t("loading_torrents", { name: srv.Name }))}</div>`;
+    }
     try {
         const res = await apiFetch("Torrents/" + encodeURIComponent(srv.Id));
         state.torrents = (res && res.torrents) || [];
+        state.liveLastSnapshot = snapshotTorrents(state.torrents);
         renderTorrents();
+        if (hasPendingTorrents(state.torrents) && !state.liveTimer) {
+            startLivePolling(60000);
+        }
     } catch (e) {
-        grid.innerHTML = `<div class="ts-empty">Не удалось загрузить торренты: ${esc(e.message)}</div>`;
+        grid.innerHTML = `<div class="ts-empty">${esc(t("load_torrents_err", { msg: e.message }))}</div>`;
         page.querySelector("#tsTorrentsCount").textContent = "";
     }
 }
@@ -291,31 +715,36 @@ async function loadTorrents() {
 function renderTorrents() {
     const page = getPage();
     if (!page) return;
-    const q = page.querySelector("#tsTorrentSearch").value.trim().toLowerCase();
+    const q = (page.querySelector("#tsTorrentSearch")?.value || "").trim().toLowerCase();
     const grid = page.querySelector("#tsTorrentsGrid");
-    const filtered = state.torrents.filter(t =>
-        !q || (t.title || "").toLowerCase().includes(q) || (t.hash || "").toLowerCase().includes(q));
-    page.querySelector("#tsTorrentsCount").textContent = `Показано: ${filtered.length} из ${state.torrents.length}`;
+    if (!grid) return;
+
+    const filtered = state.torrents.filter(x =>
+        !q || (x.title || "").toLowerCase().includes(q) || (x.hash || "").toLowerCase().includes(q));
+    page.querySelector("#tsTorrentsCount").textContent = t("shown_count", { shown: filtered.length, total: state.torrents.length });
 
     if (filtered.length === 0) {
-        grid.innerHTML = `<div class="ts-empty">Торренты не найдены. Добавьте magnet-ссылку или .torrent файл выше.</div>`;
+        grid.innerHTML = `<div class="ts-empty">${esc(t("no_torrents"))}</div>`;
         return;
     }
 
-    grid.innerHTML = filtered.map(t => {
-        const files = Array.isArray(t.files) ? t.files : [];
+    grid.innerHTML = filtered.map(item => {
+        const files = Array.isArray(item.files) ? item.files : [];
+        const kindLabel = files.length >= 4 ? t("kind_tv") : t("kind_movie");
+        const statLine = item.stat ? `<div class="ts-card-stat">${esc(item.stat)}</div>` : "";
         return `
-        <div class="ts-card" data-hash="${esc(t.hash)}">
+        <div class="ts-card" data-hash="${esc(item.hash)}">
             <div class="ts-poster-wrap">
-                ${t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy" />` : `<div class="ts-poster-placeholder">Нажмите для экспорта в .strm</div>`}
-                ${t.isExported ? `<span class="ts-badge ts-badge-exported ts-poster-badge">В медиатеке</span>` : ""}
-                <span class="ts-badge ts-badge-wait ts-poster-kind">${files.length >= 4 ? "Сериал" : "Фильм"} • ${files.length}</span>
+                ${item.poster ? `<img src="${esc(item.poster)}" alt="" loading="lazy" />` : `<div class="ts-poster-placeholder">${esc(t("click_to_export"))}</div>`}
+                ${item.isExported ? `<span class="ts-badge ts-badge-exported ts-poster-badge">${esc(t("in_library"))}</span>` : ""}
+                <span class="ts-badge ts-badge-wait ts-poster-kind">${esc(kindLabel)} · ${files.length}</span>
             </div>
             <div class="ts-card-body">
-                <div class="ts-card-title">${esc(t.title)}</div>
+                <div class="ts-card-title">${esc(item.title)}</div>
+                ${statLine}
                 <div class="ts-card-meta">
-                    <span>${esc((t.hash || "").slice(0, 10))}…</span>
-                    <span>${fmtSize(t.size)}</span>
+                    <span>${esc((item.hash || "").slice(0, 10))}…</span>
+                    <span>${fmtSize(item.size)}</span>
                 </div>
             </div>
         </div>`;
@@ -327,24 +756,26 @@ function renderTorrents() {
 
     grid.querySelectorAll(".ts-card").forEach(card => {
         card.addEventListener("click", () => {
-            const t = state.torrents.find(x => x.hash === card.dataset.hash);
-            if (t) openExportModal(t);
+            const found = state.torrents.find(x => x.hash === card.dataset.hash);
+            if (found) openExportModal(found);
         });
     });
 }
+
+/* ---------- Local STRM Library ---------- */
 
 async function loadLocalLibrary() {
     const page = getPage();
     if (!page) return;
     clearBlobUrls();
     const grid = page.querySelector("#tsLibGrid");
-    grid.innerHTML = `<div class="ts-empty">Сканирование папок на диске…</div>`;
+    grid.innerHTML = `<div class="ts-empty">${esc(t("scanning_disk"))}</div>`;
     try {
         const res = await apiFetch("LocalLibrary");
         state.localItems = (res && res.items) || [];
         renderLocalLibrary();
     } catch (e) {
-        grid.innerHTML = `<div class="ts-empty">Ошибка сканирования: ${esc(e.message)}</div>`;
+        grid.innerHTML = `<div class="ts-empty">${esc(t("scan_err", { msg: e.message }))}</div>`;
     }
 }
 
@@ -352,18 +783,20 @@ function renderLocalLibrary() {
     const page = getPage();
     if (!page) return;
     clearBlobUrls();
-    const q = page.querySelector("#tsLibSearch").value.trim().toLowerCase();
-    const kind = page.querySelector("#tsLibKindFilter").value;
+    const q = (page.querySelector("#tsLibSearch")?.value || "").trim().toLowerCase();
+    const kind = page.querySelector("#tsLibKindFilter")?.value || "all";
     const grid = page.querySelector("#tsLibGrid");
+    if (!grid) return;
+
     const filtered = state.localItems.filter(it => {
         if (kind !== "all" && it.kind !== kind) return false;
         if (!q) return true;
         return (it.folderName || "").toLowerCase().includes(q) ||
                ((it.metadata && it.metadata.title) || "").toLowerCase().includes(q);
     });
-    page.querySelector("#tsLibCount").textContent = `Найдено: ${filtered.length}`;
+    page.querySelector("#tsLibCount").textContent = t("found_count", { n: filtered.length });
     if (filtered.length === 0) {
-        grid.innerHTML = `<div class="ts-empty">В указанных папках пока не найдено .strm файлов.</div>`;
+        grid.innerHTML = `<div class="ts-empty">${esc(t("no_local"))}</div>`;
         return;
     }
 
@@ -372,7 +805,7 @@ function renderLocalLibrary() {
             <div class="ts-poster-wrap">
                 <img class="ts-local-img" style="display:none;" alt="" />
                 <div class="ts-poster-placeholder">${esc((it.metadata && it.metadata.title) || it.folderName)}</div>
-                <span class="ts-badge ts-badge-wait ts-poster-kind">${it.kind === "movie" ? "Фильм" : "Сериал"} • ${it.strmCount} strm</span>
+                <span class="ts-badge ts-badge-wait ts-poster-kind">${esc(it.kind === "movie" ? t("kind_movie") : t("kind_tv"))} · ${it.strmCount} strm</span>
                 ${it.hasNfo ? `<span class="ts-badge ts-badge-alive ts-poster-badge">NFO</span>` : ""}
             </div>
             <div class="ts-card-body">
@@ -395,6 +828,90 @@ function renderLocalLibrary() {
         card.addEventListener("click", () => openEditLocalModal(it));
     });
 }
+
+/* ---------- Letterboxd Tab ---------- */
+
+async function loadLetterboxd(forceRefresh = false) {
+    const page = getPage();
+    if (!page) return;
+    const input = page.querySelector("#tsLbUsername");
+    const user = (input?.value || state.lbUser || "official").trim().replace(/^@/, "") || "official";
+    state.lbUser = user;
+    const grid = page.querySelector("#tsLbGrid");
+    const meta = page.querySelector("#tsLbMeta");
+
+    page.querySelectorAll("#tsLbPresets .ts-chip").forEach(ch => {
+        ch.classList.toggle("active", ch.dataset.lbUser.toLowerCase() === user.toLowerCase());
+    });
+
+    grid.innerHTML = `<div class="ts-empty">${esc(t("lb_loading", { user }))}</div>`;
+    if (meta) meta.textContent = "";
+
+    try {
+        const qs = new URLSearchParams({ username: user, refresh: forceRefresh ? "true" : "false" }).toString();
+        const res = await apiFetch("Letterboxd?" + qs);
+        state.lbItems = (res && res.items) || [];
+        state.lbChannelTitle = (res && res.channelTitle) || `@${user}`;
+        renderLetterboxd();
+    } catch (e) {
+        grid.innerHTML = `<div class="ts-empty">${esc(t("lb_err", { msg: e.message }))}</div>`;
+    }
+}
+
+function renderLetterboxd() {
+    const page = getPage();
+    if (!page) return;
+    const grid = page.querySelector("#tsLbGrid");
+    const meta = page.querySelector("#tsLbMeta");
+    if (!grid) return;
+
+    const q = (page.querySelector("#tsLbSearch")?.value || "").trim().toLowerCase();
+    const filtered = state.lbItems.filter(it =>
+        !q || (it.title || "").toLowerCase().includes(q) || (it.summary || "").toLowerCase().includes(q));
+
+    if (meta) {
+        meta.textContent = state.lbChannelTitle ? t("lb_meta", { title: state.lbChannelTitle, n: filtered.length }) : "";
+    }
+
+    if (filtered.length === 0) {
+        grid.innerHTML = `<div class="ts-empty">${esc(t("lb_empty"))}</div>`;
+        return;
+    }
+
+    grid.innerHTML = filtered.map((it, idx) => {
+        const stars = fmtStars(it.rating);
+        return `
+        <div class="ts-card" data-lb-idx="${idx}" style="cursor:default;">
+            <div class="ts-poster-wrap ts-poster-wrap--tall">
+                ${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy" />` : `<div class="ts-poster-placeholder">${esc(it.title)}</div>`}
+                ${it.year ? `<span class="ts-badge ts-badge-wait ts-poster-kind">${esc(it.year)}</span>` : ""}
+                ${stars ? `<span class="ts-badge ts-badge-exported ts-poster-badge">${esc(stars)}</span>` : ""}
+            </div>
+            <div class="ts-card-body">
+                <div class="ts-card-title">${esc(it.title)}</div>
+                ${it.summary ? `<div class="ts-card-summary">${esc(it.summary)}</div>` : ""}
+                <div class="ts-card-actions">
+                    <button type="button" class="ts-btn ts-btn-sm ts-btn-primary ts-lb-copy" data-title="${esc(it.title + (it.year ? " " + it.year : ""))}">${esc(t("lb_copy"))}</button>
+                    ${it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener noreferrer" class="ts-btn ts-btn-sm">${esc(t("lb_open"))}</a>` : ""}
+                </div>
+            </div>
+        </div>`;
+    }).join("");
+
+    grid.querySelectorAll(".ts-lb-copy").forEach(btn => {
+        btn.addEventListener("click", async () => {
+            const text = btn.dataset.title || "";
+            try {
+                await navigator.clipboard.writeText(text);
+                toast(t("toast_copied", { text }));
+            } catch {
+                toast(text);
+            }
+        });
+    });
+}
+
+/* ---------- Modals ---------- */
 
 function readFileAsDataUrl(file) {
     return new Promise((resolve, reject) => {
@@ -436,57 +953,61 @@ function openExportModal(torrent) {
         <div class="ts-modal-backdrop" id="tsModalBackdrop">
             <div class="ts-modal">
                 <div class="ts-modal-head">
-                    <h3>Экспорт в STRM: ${esc(torrent.title)}</h3>
-                    <button type="button" class="ts-btn" id="tsModalClose">Закрыть</button>
+                    <h3>${esc(t("export_title", { title: torrent.title }))}</h3>
+                    <button type="button" class="ts-btn ts-btn-sm" id="tsModalClose">${esc(t("close"))}</button>
                 </div>
-                <div class="ts-form-grid" style="margin-bottom:12px;">
+                <div class="ts-form-grid-3" style="margin-bottom:12px;">
                     <div class="ts-field">
-                        <label>Имя папки (и имя .strm для одиночного фильма)</label>
+                        <label>${esc(t("folder_name"))}</label>
                         <input type="text" id="tsExpFolder" class="ts-input" value="${esc(torrent.title)}" />
                     </div>
                     <div class="ts-field">
-                        <label>Тип контента (авто: 1–3 видео = фильм, 4+ = сериал)</label>
+                        <label>${esc(t("content_type"))}</label>
                         <select id="tsExpKind" class="ts-select">
-                            <option value="auto" selected>Авто (по strm.fish)</option>
-                            <option value="movie">Фильм → ${esc(srv.MoviesPath || state.config.DefaultMoviesPath)}</option>
-                            <option value="tv">Сериал → ${esc(srv.TvShowsPath || state.config.DefaultTvShowsPath)}</option>
+                            <option value="auto" selected>${esc(t("kind_auto"))}</option>
+                            <option value="movie">${esc(t("kind_movie"))} → ${esc(srv.MoviesPath || state.config.DefaultMoviesPath)}</option>
+                            <option value="tv">${esc(t("kind_tv"))} → ${esc(srv.TvShowsPath || state.config.DefaultTvShowsPath)}</option>
                         </select>
                     </div>
+                    <div class="ts-field">
+                        <label>${esc(t("default_season"))}</label>
+                        <input type="number" id="tsExpDefaultSeason" class="ts-input" min="0" max="99" value="1" />
+                    </div>
                 </div>
-                <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:12px; font-size:13px;">
-                    <label><input type="checkbox" id="tsExpUnderscore" checked /> Заменять пробелы на _</label>
-                    <label><input type="checkbox" id="tsExpOverwrite" checked /> Перезаписывать существующие .strm</label>
-                    <label><input type="checkbox" id="tsExpSaveNfo" checked /> Создать movie.nfo / tvshow.nfo</label>
+                <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:14px; font-size:12.5px; color:var(--ts-cream-soft);">
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="tsExpUnderscore" /> ${esc(t("opt_underscore"))}</label>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="tsExpOverwrite" checked /> ${esc(t("opt_overwrite"))}</label>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="tsExpSaveNfo" checked /> ${esc(t("opt_save_nfo"))}</label>
                 </div>
 
                 <div class="ts-form-grid" style="margin-bottom:12px;">
-                    <div class="ts-field"><label>Название для NFO</label><input type="text" id="tsExpMetaTitle" class="ts-input" value="${esc(torrent.title)}" /></div>
-                    <div class="ts-field"><label>Оригинальное название</label><input type="text" id="tsExpMetaOrig" class="ts-input" /></div>
-                    <div class="ts-field"><label>Год</label><input type="text" id="tsExpMetaYear" class="ts-input" placeholder="2007" /></div>
-                    <div class="ts-field"><label>Жанры (через запятую)</label><input type="text" id="tsExpMetaGenres" class="ts-input" placeholder="Боевик, Фантастика" /></div>
+                    <div class="ts-field"><label>${esc(t("nfo_title"))}</label><input type="text" id="tsExpMetaTitle" class="ts-input" value="${esc(torrent.title)}" /></div>
+                    <div class="ts-field"><label>${esc(t("nfo_orig"))}</label><input type="text" id="tsExpMetaOrig" class="ts-input" /></div>
+                    <div class="ts-field"><label>${esc(t("nfo_year"))}</label><input type="text" id="tsExpMetaYear" class="ts-input" placeholder="2024" /></div>
+                    <div class="ts-field"><label>${esc(t("nfo_genres"))}</label><input type="text" id="tsExpMetaGenres" class="ts-input" placeholder="Drama, Thriller" /></div>
                 </div>
                 <div class="ts-field" style="margin-bottom:12px;">
-                    <label>Описание</label>
+                    <label>${esc(t("nfo_plot"))}</label>
                     <textarea id="tsExpMetaPlot" class="ts-textarea" rows="2"></textarea>
                 </div>
-                <div class="ts-form-grid" style="margin-bottom:12px;">
-                    <div class="ts-field"><label>Загрузить poster.jpg</label><input type="file" id="tsExpPoster" accept="image/*" class="ts-input" /></div>
-                    <div class="ts-field"><label>Загрузить fanart.jpg</label><input type="file" id="tsExpFanart" accept="image/*" class="ts-input" /></div>
+                <div class="ts-form-grid" style="margin-bottom:14px;">
+                    <div class="ts-field"><label>${esc(t("upload_poster"))}</label><input type="file" id="tsExpPoster" accept="image/*" class="ts-input" /></div>
+                    <div class="ts-field"><label>${esc(t("upload_fanart"))}</label><input type="file" id="tsExpFanart" accept="image/*" class="ts-input" /></div>
                 </div>
 
-                <div class="ts-field" style="margin-bottom:10px;">
-                    <label>Файлы из торрента (${files.length})</label>
-                    <div class="ts-filelist">${filesHtml || "Нет видеофайлов"}</div>
+                <div class="ts-field" style="margin-bottom:12px;">
+                    <label>${esc(t("torrent_files", { n: files.length }))}</label>
+                    <div class="ts-filelist">${filesHtml || `<div style="padding:10px;color:var(--ts-muted);font-size:12.5px;">${esc(t("no_video_files"))}</div>`}</div>
                 </div>
-                <div class="ts-field" style="margin-bottom:14px;">
-                    <label>Предпросмотр структуры на диске (по логике strm.fish)</label>
-                    <div id="tsExpPreview" class="ts-tree">Расчёт…</div>
+                <div class="ts-field" style="margin-bottom:16px;">
+                    <label>${esc(t("preview_label"))}</label>
+                    <div id="tsExpPreview" class="ts-tree">${esc(t("calculating"))}</div>
                 </div>
                 <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-                    <button type="button" id="tsBtnDelTorrent" class="ts-btn ts-btn-danger">Удалить торрент из TorrServer</button>
-                    <div style="display:flex; gap:10px;">
-                        <button type="button" id="tsBtnRefreshPreview" class="ts-btn">Обновить дерево</button>
-                        <button type="button" id="tsBtnDoExport" class="ts-btn ts-btn-primary">Экспортировать .strm на диск</button>
+                    <button type="button" id="tsBtnDelTorrent" class="ts-btn ts-btn-danger">${esc(t("btn_del_torrent"))}</button>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <button type="button" id="tsBtnRefreshPreview" class="ts-btn">${esc(t("btn_refresh_preview"))}</button>
+                        <button type="button" id="tsBtnDoExport" class="ts-btn ts-btn-primary">${esc(t("btn_do_export"))}</button>
                     </div>
                 </div>
             </div>
@@ -500,11 +1021,13 @@ function openExportModal(torrent) {
     function buildReq() {
         const checkedIds = new Set(Array.from(host.querySelectorAll(".ts-exp-file:checked")).map(c => Number(c.value)));
         const selected = files.filter(f => checkedIds.has(f.id));
+        const defSeason = parseInt(host.querySelector("#tsExpDefaultSeason").value, 10);
         return {
             serverId: srv.Id,
             torrentTitle: torrent.title,
             hash: torrent.hash,
             kind: host.querySelector("#tsExpKind").value,
+            defaultSeason: isNaN(defSeason) ? 1 : defSeason,
             customFolderName: host.querySelector("#tsExpFolder").value.trim(),
             replaceSpacesWithUnderscore: host.querySelector("#tsExpUnderscore").checked,
             overwriteExisting: host.querySelector("#tsExpOverwrite").checked,
@@ -526,7 +1049,7 @@ function openExportModal(torrent) {
         const treeEl = host.querySelector("#tsExpPreview");
         const req = buildReq();
         if (req.files.length === 0) {
-            treeEl.textContent = "Выберите хотя бы один файл.";
+            treeEl.textContent = t("pick_one_file");
             return;
         }
         try {
@@ -536,21 +1059,21 @@ function openExportModal(torrent) {
                 body: JSON.stringify(req)
             });
             const lines = [
-                `Тип: ${plan.kind === "movie" ? "ФИЛЬМ" : "СЕРИАЛ"}`,
-                `Папка: ${plan.baseDir}`,
+                `${t("preview_type")}: ${plan.kind === "movie" ? t("kind_movie").toUpperCase() : t("kind_tv").toUpperCase()}`,
+                `${t("preview_folder")}: ${plan.baseDir}`,
                 ""
             ];
             (plan.entries || []).forEach(e => lines.push(`  • ${e.relativePath}`));
             if (req.saveNfo) lines.push(`  • ${plan.kind === "movie" ? "movie.nfo" : "tvshow.nfo"}`);
             treeEl.textContent = lines.join("\n");
         } catch (err) {
-            treeEl.textContent = "Ошибка предпросмотра: " + err.message;
+            treeEl.textContent = t("preview_err", { msg: err.message });
         }
     }
 
     host.querySelector("#tsModalClose").addEventListener("click", closeModal);
     host.querySelector("#tsBtnRefreshPreview").addEventListener("click", updatePreview);
-    ["#tsExpFolder", "#tsExpKind", "#tsExpUnderscore", "#tsExpSaveNfo"].forEach(sel => {
+    ["#tsExpFolder", "#tsExpKind", "#tsExpDefaultSeason", "#tsExpUnderscore", "#tsExpSaveNfo"].forEach(sel => {
         host.querySelector(sel).addEventListener("change", updatePreview);
     });
     host.querySelectorAll(".ts-exp-file").forEach(el => el.addEventListener("change", updatePreview));
@@ -564,38 +1087,57 @@ function openExportModal(torrent) {
 
     host.querySelector("#tsBtnDoExport").addEventListener("click", async () => {
         const req = buildReq();
-        if (req.files.length === 0) return toast("Выберите файлы для экспорта", true);
+        if (req.files.length === 0) return toast(t("toast_select_files"), true);
         try {
             const res = await apiFetch("Export", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(req)
             });
-            toast(`Готово! Записано ${res.filesCreated} .strm в ${res.targetDir}`);
+            toast(t("toast_export_ok", { n: res.filesCreated, dir: res.targetDir }));
             closeModal();
             loadTorrents();
         } catch (err) {
-            toast("Ошибка экспорта: " + err.message, true);
+            toast(t("toast_export_err", { msg: err.message }), true);
         }
     });
 
     host.querySelector("#tsBtnDelTorrent").addEventListener("click", async () => {
-        if (!window.confirm(`Удалить «${torrent.title}» из TorrServer?`)) return;
+        if (!window.confirm(t("confirm_del_torrent", { title: torrent.title }))) return;
         try {
             await apiFetch("DeleteTorrent/" + encodeURIComponent(srv.Id), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ hash: torrent.hash })
             });
-            toast("Торрент удалён из TorrServer");
+            toast(t("toast_deleted_torrent"));
             closeModal();
             loadTorrents();
         } catch (err) {
-            toast("Ошибка удаления: " + err.message, true);
+            toast(err.message, true);
         }
     });
 
     updatePreview();
+}
+
+function suggestCleanStrmPath(relPath, folderName) {
+    const clean = String(relPath || "").replace(/\.strm$/i, "").replace(/\.(mkv|mp4|avi|mov|ts|m4v|webm|wmv|flv)$/i, "").trim();
+    const sxe = clean.match(/s(\d{1,2})\s*[.\-_ ]?\s*e(?:p)?\s*(\d{1,4})/i);
+    if (sxe) {
+        const s = parseInt(sxe[1], 10);
+        const e = parseInt(sxe[2], 10);
+        const epStr = e >= 100 ? String(e) : String(e).padStart(2, "0");
+        return `Season ${String(s).padStart(2, "0")}/${folderName} - S${String(s).padStart(2, "0")}E${epStr}.strm`;
+    }
+    const eOnly = clean.match(/(?:^|[^a-zа-яё0-9])e(\d{1,4})(?:[^0-9]|$)/i)
+        || clean.match(/(?:^|[\s.\-_])(\d{1,3})\s*$/);
+    if (eOnly) {
+        const e = parseInt(eOnly[1], 10);
+        const epStr = e >= 100 ? String(e) : String(e).padStart(2, "0");
+        return `Season 01/${folderName} - S01E${epStr}.strm`;
+    }
+    return relPath;
 }
 
 function openEditLocalModal(item) {
@@ -608,9 +1150,9 @@ function openEditLocalModal(item) {
 
     const meta = item.metadata || {};
     const strmEditors = (item.strmFiles || []).map(f => `
-        <div class="ts-field" style="margin-bottom:8px;">
-            <label>${esc(f.relPath)}</label>
-            <input type="text" class="ts-input ts-edit-strm" data-rel="${esc(f.relPath)}" value="${esc(f.content)}" />
+        <div class="ts-strm-edit-row" data-old-rel="${esc(f.relPath)}">
+            <input type="text" class="ts-input ts-edit-strm-path" value="${esc(f.relPath)}" />
+            <input type="text" class="ts-input ts-edit-strm-url" value="${esc(f.content)}" />
         </div>
     `).join("");
 
@@ -618,35 +1160,44 @@ function openEditLocalModal(item) {
         <div class="ts-modal-backdrop" id="tsModalBackdrop">
             <div class="ts-modal">
                 <div class="ts-modal-head">
-                    <h3>Редактирование: ${esc(item.folderName)}</h3>
-                    <button type="button" class="ts-btn" id="tsEditClose">Закрыть</button>
+                    <h3>${esc(t("edit_title", { name: item.folderName }))}</h3>
+                    <button type="button" class="ts-btn ts-btn-sm" id="tsEditClose">${esc(t("close"))}</button>
                 </div>
-                <div style="font-size:12px; color:var(--ts-muted); margin-bottom:12px;">Путь: ${esc(item.fullPath)}</div>
+                <div style="font-size:12px; color:var(--ts-muted); margin-bottom:14px;">${esc(t("path_label"))}: ${esc(item.fullPath)}</div>
                 <div class="ts-form-grid" style="margin-bottom:12px;">
-                    <div class="ts-field"><label>Название</label><input type="text" id="tsEdTitle" class="ts-input" value="${esc(meta.title)}" /></div>
-                    <div class="ts-field"><label>Оригинальное название</label><input type="text" id="tsEdOrig" class="ts-input" value="${esc(meta.originalTitle)}" /></div>
-                    <div class="ts-field"><label>Год</label><input type="text" id="tsEdYear" class="ts-input" value="${esc(meta.year)}" /></div>
-                    <div class="ts-field"><label>Рейтинг</label><input type="text" id="tsEdRating" class="ts-input" value="${esc(meta.rating)}" /></div>
+                    <div class="ts-field"><label>${esc(t("nfo_title"))}</label><input type="text" id="tsEdTitle" class="ts-input" value="${esc(meta.title)}" /></div>
+                    <div class="ts-field"><label>${esc(t("nfo_orig"))}</label><input type="text" id="tsEdOrig" class="ts-input" value="${esc(meta.originalTitle)}" /></div>
+                    <div class="ts-field"><label>${esc(t("nfo_year"))}</label><input type="text" id="tsEdYear" class="ts-input" value="${esc(meta.year)}" /></div>
+                    <div class="ts-field"><label>${esc(t("nfo_rating"))}</label><input type="text" id="tsEdRating" class="ts-input" value="${esc(meta.rating)}" /></div>
                 </div>
                 <div class="ts-field" style="margin-bottom:12px;">
-                    <label>Жанры (через запятую)</label>
+                    <label>${esc(t("nfo_genres"))}</label>
                     <input type="text" id="tsEdGenres" class="ts-input" value="${esc(meta.genres)}" />
                 </div>
                 <div class="ts-field" style="margin-bottom:12px;">
-                    <label>Описание</label>
+                    <label>${esc(t("nfo_plot"))}</label>
                     <textarea id="tsEdPlot" class="ts-textarea" rows="3">${esc(meta.plot)}</textarea>
                 </div>
-                <div class="ts-form-grid" style="margin-bottom:12px;">
-                    <div class="ts-field"><label>Заменить poster (${esc(item.posterFile || "нет")})</label><input type="file" id="tsEdPoster" accept="image/*" class="ts-input" /></div>
-                    <div class="ts-field"><label>Заменить fanart (${esc(item.fanartFile || "нет")})</label><input type="file" id="tsEdFanart" accept="image/*" class="ts-input" /></div>
+                <div class="ts-form-grid" style="margin-bottom:14px;">
+                    <div class="ts-field"><label>${esc(t("replace_poster", { cur: item.posterFile || t("none") }))}</label><input type="file" id="tsEdPoster" accept="image/*" class="ts-input" /></div>
+                    <div class="ts-field"><label>${esc(t("replace_fanart", { cur: item.fanartFile || t("none") }))}</label><input type="file" id="tsEdFanart" accept="image/*" class="ts-input" /></div>
                 </div>
-                <div class="ts-field" style="margin-bottom:14px;">
-                    <label>STRM файлы (${(item.strmFiles || []).length})</label>
-                    <div class="ts-filelist" style="max-height:240px;">${strmEditors}</div>
+                <div class="ts-field" style="margin-bottom:16px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
+                        <label style="margin:0;">${esc(t("strm_files_label", { n: (item.strmFiles || []).length }))}</label>
+                        ${item.kind === "tv" ? `<button type="button" id="tsBtnAutoOrganize" class="ts-btn ts-btn-sm">${esc(t("btn_auto_organize"))}</button>` : ""}
+                    </div>
+                    <div class="ts-filelist" style="max-height:300px;">
+                        <div class="ts-strm-edit-head">
+                            <span>${esc(t("col_filename"))}</span>
+                            <span>${esc(t("col_url"))}</span>
+                        </div>
+                        ${strmEditors}
+                    </div>
                 </div>
                 <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-                    <button type="button" id="tsBtnDelLocal" class="ts-btn ts-btn-danger">Удалить папку с диска</button>
-                    <button type="button" id="tsBtnSaveLocal" class="ts-btn ts-btn-primary">Сохранить изменения</button>
+                    <button type="button" id="tsBtnDelLocal" class="ts-btn ts-btn-danger">${esc(t("btn_del_local"))}</button>
+                    <button type="button" id="tsBtnSaveLocal" class="ts-btn ts-btn-primary">${esc(t("btn_save_local"))}</button>
                 </div>
             </div>
         </div>
@@ -663,10 +1214,24 @@ function openEditLocalModal(item) {
         if (e.target.files[0]) fanartDataUrl = await readFileAsDataUrl(e.target.files[0]);
     });
 
+    const orgBtn = host.querySelector("#tsBtnAutoOrganize");
+    if (orgBtn) {
+        orgBtn.addEventListener("click", () => {
+            host.querySelectorAll(".ts-strm-edit-row").forEach(row => {
+                const pathInput = row.querySelector(".ts-edit-strm-path");
+                if (pathInput) {
+                    pathInput.value = suggestCleanStrmPath(pathInput.value, item.folderName);
+                }
+            });
+            toast(t("toast_organized"));
+        });
+    }
+
     host.querySelector("#tsBtnSaveLocal").addEventListener("click", async () => {
-        const strmFiles = Array.from(host.querySelectorAll(".ts-edit-strm")).map(inp => ({
-            relPath: inp.dataset.rel,
-            content: inp.value.trim()
+        const strmFiles = Array.from(host.querySelectorAll(".ts-strm-edit-row")).map(row => ({
+            relPath: row.dataset.oldRel,
+            newRelPath: row.querySelector(".ts-edit-strm-path").value.trim(),
+            content: row.querySelector(".ts-edit-strm-url").value.trim()
         }));
         try {
             await apiFetch("UpdateLocalItem", {
@@ -689,42 +1254,44 @@ function openEditLocalModal(item) {
                     strmFiles
                 })
             });
-            toast("Метаданные и .strm сохранены на диск");
+            toast(t("toast_saved_local"));
             closeModal();
             loadLocalLibrary();
         } catch (err) {
-            toast("Ошибка сохранения: " + err.message, true);
+            toast(err.message, true);
         }
     });
 
     host.querySelector("#tsBtnDelLocal").addEventListener("click", async () => {
-        if (!window.confirm(`Полностью удалить папку ${item.fullPath}?`)) return;
+        if (!window.confirm(t("confirm_del_folder", { path: item.fullPath }))) return;
         try {
             await apiFetch("DeleteLocalItem", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ rootPath: item.rootPath, folderName: item.folderName })
             });
-            toast("Папка удалена");
+            toast(t("toast_deleted_folder"));
             closeModal();
             loadLocalLibrary();
         } catch (err) {
-            toast("Ошибка удаления: " + err.message, true);
+            toast(err.message, true);
         }
     });
 }
+
+/* ---------- Settings ---------- */
 
 function renderSettings() {
     const page = getPage();
     if (!page) return;
     page.querySelector("#tsAutoScan").checked = !!state.config.AutoScanLibrary;
-    page.querySelector("#tsDefMovies").value = state.config.DefaultMoviesPath || "/media/movie";
-    page.querySelector("#tsDefTv").value = state.config.DefaultTvShowsPath || "/media/tvshow";
+    page.querySelector("#tsDefMovies").value = state.config.DefaultMoviesPath || "/mediaroot/media/movies";
+    page.querySelector("#tsDefTv").value = state.config.DefaultTvShowsPath || "/mediaroot/media/shows";
 
     const list = page.querySelector("#tsServersList");
     list.innerHTML = "";
     if (state.config.Servers.length === 0) {
-        list.innerHTML = `<div class="ts-empty">Серверы пока не добавлены. Нажмите «+ Добавить TorrServer».</div>`;
+        list.innerHTML = `<div class="ts-empty">${esc(t("no_servers_settings"))}</div>`;
         return;
     }
 
@@ -732,25 +1299,25 @@ function renderSettings() {
         const card = document.createElement("div");
         card.className = "ts-panel";
         card.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                <strong id="srv-title-${esc(srv.Id)}">${esc(srv.Name || "TorrServer")}</strong>
-                <span id="srv-status-${esc(srv.Id)}" class="ts-badge ts-badge-wait">Не проверен</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                <strong id="srv-title-${esc(srv.Id)}" style="font-family:var(--ts-serif);font-size:19px;font-weight:500;">${esc(srv.Name || "TorrServer")}</strong>
+                <span id="srv-status-${esc(srv.Id)}" class="ts-badge ts-badge-wait">${esc(t("not_checked"))}</span>
             </div>
             <div class="ts-form-grid">
-                <div class="ts-field"><label>Название</label><input class="ts-input" data-idx="${idx}" data-field="Name" value="${esc(srv.Name)}" /></div>
-                <div class="ts-field"><label>URL (например http://vds-ip:8090)</label><input class="ts-input" data-idx="${idx}" data-field="Url" value="${esc(srv.Url)}" /></div>
-                <div class="ts-field"><label>Логин TorrServer (если --httpauth)</label><input class="ts-input" data-idx="${idx}" data-field="Username" value="${esc(srv.Username)}" /></div>
-                <div class="ts-field"><label>Пароль TorrServer</label><input class="ts-input" type="password" data-idx="${idx}" data-field="Password" value="${esc(srv.Password)}" /></div>
-                <div class="ts-field"><label>Папка фильмов (.strm)</label><input class="ts-input" data-idx="${idx}" data-field="MoviesPath" value="${esc(srv.MoviesPath)}" /></div>
-                <div class="ts-field"><label>Папка сериалов (.strm)</label><input class="ts-input" data-idx="${idx}" data-field="TvShowsPath" value="${esc(srv.TvShowsPath)}" /></div>
+                <div class="ts-field"><label>${esc(t("srv_name"))}</label><input class="ts-input" data-idx="${idx}" data-field="Name" value="${esc(srv.Name)}" /></div>
+                <div class="ts-field"><label>${esc(t("srv_url"))}</label><input class="ts-input" data-idx="${idx}" data-field="Url" value="${esc(srv.Url)}" /></div>
+                <div class="ts-field"><label>${esc(t("srv_user"))}</label><input class="ts-input" data-idx="${idx}" data-field="Username" value="${esc(srv.Username)}" /></div>
+                <div class="ts-field"><label>${esc(t("srv_pass"))}</label><input class="ts-input" type="password" data-idx="${idx}" data-field="Password" value="${esc(srv.Password)}" /></div>
+                <div class="ts-field"><label>${esc(t("srv_movies"))}</label><input class="ts-input" data-idx="${idx}" data-field="MoviesPath" value="${esc(srv.MoviesPath)}" /></div>
+                <div class="ts-field"><label>${esc(t("srv_tv"))}</label><input class="ts-input" data-idx="${idx}" data-field="TvShowsPath" value="${esc(srv.TvShowsPath)}" /></div>
             </div>
-            <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin:10px 0;">
+            <label style="display:flex; align-items:center; gap:9px; font-size:12.5px; margin:12px 0 14px; color:var(--ts-cream-soft); cursor:pointer;">
                 <input type="checkbox" data-idx="${idx}" data-field="EmbedAuthInStrm" ${srv.EmbedAuthInStrm ? "checked" : ""} />
-                Вшивать логин:пароль в URL внутри .strm (нужно для воспроизведения с VDS в Jellyfin)
+                ${esc(t("srv_embed_auth"))}
             </label>
-            <div style="display:flex; gap:8px;">
-                <button type="button" class="ts-btn ts-btn-check" data-idx="${idx}">Проверить alive</button>
-                <button type="button" class="ts-btn ts-btn-danger ts-btn-del" data-idx="${idx}">Удалить</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="ts-btn ts-btn-check" data-idx="${idx}">${esc(t("btn_check_alive"))}</button>
+                <button type="button" class="ts-btn ts-btn-danger ts-btn-del" data-idx="${idx}">${esc(t("btn_delete"))}</button>
             </div>
         `;
         list.appendChild(card);
@@ -776,7 +1343,7 @@ function renderSettings() {
             if (!srv) return;
             const badge = list.querySelector("#srv-status-" + srv.Id);
             badge.className = "ts-badge ts-badge-wait";
-            badge.textContent = "Проверка…";
+            badge.textContent = t("checking");
             try {
                 const res = await apiFetch("CheckStatus", {
                     method: "POST",
@@ -807,21 +1374,30 @@ function renderSettings() {
 
 async function uploadTorrentFile(file) {
     const srv = getActiveServer();
-    if (!srv) return toast("Сначала добавьте TorrServer в настройках", true);
+    if (!srv) return toast(t("toast_add_server_first"), true);
     const fd = new FormData();
     fd.append("file", file);
     try {
         await apiFetch("UploadTorrent/" + encodeURIComponent(srv.Id), { method: "POST", body: fd });
-        toast("Торрент загружен в " + srv.Name);
-        loadTorrents();
+        toast(t("toast_uploaded", { name: srv.Name }));
+        startLivePolling(90000);
+        setTimeout(refreshTorrentsSilent, 500);
     } catch (e) {
-        toast("Ошибка загрузки .torrent: " + e.message, true);
+        toast(e.message, true);
     }
 }
 
 function bindStaticEvents(page) {
     if (page.dataset.tsBound === "1") return;
     page.dataset.tsBound = "1";
+
+    page.querySelectorAll(".ts-lang-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+            state.lang = btn.dataset.lang === "ru" ? "ru" : "en";
+            try { localStorage.setItem(LANG_KEY, state.lang); } catch { /* ignore */ }
+            applyI18n();
+        });
+    });
 
     page.querySelectorAll(".ts-tab").forEach(btn => {
         btn.addEventListener("click", (e) => {
@@ -832,6 +1408,7 @@ function bindStaticEvents(page) {
 
     page.querySelector("#tsActiveServer").addEventListener("change", (e) => {
         state.activeServerId = e.target.value;
+        state.torrents = [];
         checkActiveStatus();
         loadTorrents();
     });
@@ -841,12 +1418,23 @@ function bindStaticEvents(page) {
         loadTorrents();
     });
 
+    page.querySelector("#tsBtnToggleLive").addEventListener("click", () => {
+        if (state.liveTimer) {
+            stopLivePolling();
+        } else {
+            startLivePolling(0);
+            refreshTorrentsSilent();
+        }
+    });
+
+    page.querySelector("#tsBtnStopLive").addEventListener("click", stopLivePolling);
+
     page.querySelector("#tsBtnAddMagnet").addEventListener("click", async () => {
         const srv = getActiveServer();
-        if (!srv) return toast("Сначала добавьте TorrServer в настройках", true);
+        if (!srv) return toast(t("toast_add_server_first"), true);
         const link = page.querySelector("#tsMagnetInput").value.trim();
         const title = page.querySelector("#tsMagnetTitle").value.trim();
-        if (!link) return toast("Вставьте magnet-ссылку", true);
+        if (!link) return toast(t("toast_paste_magnet"), true);
         try {
             await apiFetch("AddMagnet/" + encodeURIComponent(srv.Id), {
                 method: "POST",
@@ -855,10 +1443,11 @@ function bindStaticEvents(page) {
             });
             page.querySelector("#tsMagnetInput").value = "";
             page.querySelector("#tsMagnetTitle").value = "";
-            toast("Magnet добавлен");
-            setTimeout(loadTorrents, 800);
+            toast(t("toast_magnet_added"));
+            startLivePolling(90000);
+            setTimeout(refreshTorrentsSilent, 500);
         } catch (e) {
-            toast("Ошибка добавления: " + e.message, true);
+            toast(e.message, true);
         }
     });
 
@@ -885,16 +1474,30 @@ function bindStaticEvents(page) {
     page.querySelector("#tsLibKindFilter").addEventListener("change", renderLocalLibrary);
     page.querySelector("#tsBtnRescanLib").addEventListener("click", loadLocalLibrary);
 
+    // Letterboxd controls
+    page.querySelectorAll("#tsLbPresets .ts-chip").forEach(chip => {
+        chip.addEventListener("click", () => {
+            page.querySelector("#tsLbUsername").value = chip.dataset.lbUser;
+            loadLetterboxd(false);
+        });
+    });
+    page.querySelector("#tsBtnLbLoad").addEventListener("click", () => loadLetterboxd(false));
+    page.querySelector("#tsBtnLbRefresh").addEventListener("click", () => loadLetterboxd(true));
+    page.querySelector("#tsLbSearch").addEventListener("input", renderLetterboxd);
+    page.querySelector("#tsLbUsername").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") loadLetterboxd(false);
+    });
+
     page.querySelector("#tsBtnAddServer").addEventListener("click", () => {
         state.config.Servers.push({
             Id: makeId(),
             Name: "TorrServer #" + (state.config.Servers.length + 1),
-            Url: "http://127.0.0.1:8090",
+            Url: "http://torrserver:8090",
             Username: "",
             Password: "",
             Enabled: true,
-            MoviesPath: page.querySelector("#tsDefMovies").value.trim() || "/media/movie",
-            TvShowsPath: page.querySelector("#tsDefTv").value.trim() || "/media/tvshow",
+            MoviesPath: page.querySelector("#tsDefMovies").value.trim() || "/mediaroot/media/movies",
+            TvShowsPath: page.querySelector("#tsDefTv").value.trim() || "/mediaroot/media/shows",
             EmbedAuthInStrm: true
         });
         renderSettings();
@@ -902,17 +1505,17 @@ function bindStaticEvents(page) {
 
     page.querySelector("#tsBtnSaveConfig").addEventListener("click", async () => {
         state.config.AutoScanLibrary = page.querySelector("#tsAutoScan").checked;
-        state.config.DefaultMoviesPath = page.querySelector("#tsDefMovies").value.trim() || "/media/movie";
-        state.config.DefaultTvShowsPath = page.querySelector("#tsDefTv").value.trim() || "/media/tvshow";
+        state.config.DefaultMoviesPath = page.querySelector("#tsDefMovies").value.trim() || "/mediaroot/media/movies";
+        state.config.DefaultTvShowsPath = page.querySelector("#tsDefTv").value.trim() || "/mediaroot/media/shows";
         try {
             await savePluginConfig(state.config);
             setBanner("");
             renderServerSelector();
             checkActiveStatus();
             loadTorrents();
-            toast("Настройки сохранены");
+            toast(t("toast_saved_cfg"));
         } catch (e) {
-            const msg = "Ошибка сохранения: " + (e && e.message ? e.message : e);
+            const msg = (e && e.message) || String(e);
             setBanner(msg);
             toast(msg, true);
         }
@@ -931,9 +1534,12 @@ async function loadConfig(force) {
     try {
         const cfg = await fetchPluginConfig();
         state.config = normalizeConfig(cfg);
+        state.lbUser = state.config.LetterboxdUsername || "official";
+        const lbInput = getPage()?.querySelector("#tsLbUsername");
+        if (lbInput) lbInput.value = state.lbUser;
         setBanner("");
     } catch (e) {
-        setBanner("Не удалось загрузить конфигурацию плагина: " + (e && e.message ? e.message : e));
+        setBanner((e && e.message) || String(e));
     } finally {
         renderServerSelector();
         renderSettings();
@@ -950,6 +1556,7 @@ function mountPage(targetPage) {
     const first = page.dataset.tsBound !== "1";
     try {
         bindStaticEvents(page);
+        applyI18n();
         const badge = page.querySelector("#tsJsState");
         if (badge) {
             badge.className = "ts-badge ts-badge-alive";
@@ -957,7 +1564,7 @@ function mountPage(targetPage) {
         }
         loadConfig(first);
     } catch (err) {
-        setBanner("Ошибка инициализации JS: " + (err && err.message ? err.message : err));
+        setBanner("JS init error: " + ((err && err.message) || err));
     }
     return true;
 }
