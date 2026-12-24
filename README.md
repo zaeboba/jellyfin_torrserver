@@ -29,7 +29,7 @@
 Сборка не требуется — плагин устанавливается и обновляется прямо из веб-интерфейса Jellyfin:
 
 1. В Jellyfin откройте **Панель управления → Плагины → Репозитории** и нажмите **«+»**.
-2. Введите название `TorrServer Sync` и URL репозитория: `[https://raw.githubusercontent.com/zaeboba/jellyfin_torrserver/main/manifest.json](https://raw.githubusercontent.com/zaeboba/jellyfin_torrserver/main/manifest.json)`
+2. Введите название `TorrServer Sync` и URL репозитория: `https://raw.githubusercontent.com/zaeboba/jellyfin_torrserver/main/manifest.json`
 3. Нажмите **Сохранить**.
 4. Перейдите на вкладку **Каталог** (при необходимости обновите страницу `Ctrl+Shift+R`), найдите **TorrServer Sync** в категории **General** и нажмите **Установить**.
 5. Перезапустите Jellyfin.
