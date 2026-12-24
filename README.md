@@ -28,20 +28,15 @@
 
 Сборка не требуется — плагин устанавливается и обновляется прямо из веб-интерфейса Jellyfin:
 
-1. В Jellyfin откройте **Панель управления → Плагины → Репозитории** (вкладка сверху или значок шестерёнки) и нажмите **«+»**.
-2. Заполните поля:
-   - **Название репозитория:** `TorrServer Sync`
-   - **URL репозитория:**
-     ```text
-     [https://raw.githubusercontent.com/zaeboba/jellyfin_torrserver/main/manifest.json](https://raw.githubusercontent.com/zaeboba/jellyfin_torrserver/main/manifest.json)
-     ```
+1. В Jellyfin откройте **Панель управления → Плагины → Репозитории** и нажмите **«+»**.
+2. Введите название `TorrServer Sync` и URL репозитория: `[https://raw.githubusercontent.com/zaeboba/jellyfin_torrserver/main/manifest.json](https://raw.githubusercontent.com/zaeboba/jellyfin_torrserver/main/manifest.json)`
 3. Нажмите **Сохранить**.
-4. Перейдите на вкладку **Каталог** (при необходимости обновите страницу `Ctrl+Shift+R`), найдите **TorrServer Sync** в категории **General**, выберите последнюю версию и нажмите **Установить**.
+4. Перейдите на вкладку **Каталог** (при необходимости обновите страницу `Ctrl+Shift+R`), найдите **TorrServer Sync** в категории **General** и нажмите **Установить**.
 5. Перезапустите Jellyfin.
 
 ### 2. Ручная установка из готового релиза
 
-1. Скачайте архив `Jellyfin.Plugin.TorrServer_*.zip` со страницы [Releases](https://github.com/zaeboba/jellyfin_torrserver/releases).
+1. Скачайте архив `Jellyfin.Plugin.TorrServer_1.0.0.0.zip` со страницы [Releases](https://github.com/zaeboba/jellyfin_torrserver/releases).
 2. Распакуйте `Jellyfin.Plugin.TorrServer.dll` в папку плагинов Jellyfin (например, `<jellyfin-config>/plugins/TorrServerSync/`).
 3. Перезапустите Jellyfin.
 
@@ -49,11 +44,9 @@
 
 Требуется [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0):
 
-```bash
-git clone [https://github.com/zaeboba/jellyfin_torrserver.git](https://github.com/zaeboba/jellyfin_torrserver.git)
-cd jellyfin_torrserver
-dotnet publish Jellyfin.Plugin.TorrServer.csproj -c Release -o publish
-```
+    git clone https://github.com/zaeboba/jellyfin_torrserver.git
+    cd jellyfin_torrserver
+    dotnet publish Jellyfin.Plugin.TorrServer.csproj -c Release -o publish
 
 *(Для Jellyfin 10.11+ обновите в `Jellyfin.Plugin.TorrServer.csproj` `TargetFramework` на `net9.0` и версии пакетов `Jellyfin.Controller` / `Jellyfin.Model` на `10.11.*`.)*
 
