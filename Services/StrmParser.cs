@@ -30,10 +30,12 @@ public static class StrmParser
     private static readonly RegexOptions RxOpts = RegexOptions.IgnoreCase | RegexOptions.Compiled;
 
     private static readonly Regex VersionSuffixRx = new(@"(?<=\d)v\d\b", RxOpts);
-    private static readonly Regex BracketsJunkRx = new(@"\[.*?\]|\(.*?\)", RxOpts);
+    private static readonly Regex BracketsJunkRx = new(@"\[.*?\]|\(.*?\)|\{.*?\}", RxOpts);
     private static readonly Regex MultiSpaceRx = new(@"\s+", RxOpts);
     private static readonly Regex SafeTitleRx = new(@"[^\p{L}\p{Nd} ._-]", RxOpts);
     private static readonly Regex MultiUnderscoreRx = new(@"_+", RxOpts);
+    private static readonly Regex TrailingExtRx = new(@"\.(?:mkv|mp4|avi|mov|ts|m4v|webm|wmv|flv)$", RxOpts);
+    private static readonly Regex SpecialsRx = new(@"(?:^|[^a-zа-яё0-9])(?:ova|oad|ona|specials?|спэшл[ыа]?|спешл[ыа]?|ова)(?:$|[^a-zа-яё0-9])", RxOpts);
 
     private static readonly Regex[] NoisePatterns =
     {
@@ -42,12 +44,12 @@ public static class StrmParser
         new(@"\{(?=[^\}]*[a-zа-яё])[^\}]*\}", RxOpts),
         new(@"\b\d{3,4}x\d{3,4}\b", RxOpts),
         new(@"\b\d{3,4}(?:p|i)\b", RxOpts),
-        new(@"\b(4k|8k|uhd|hdr\d*|sdr|hi10p|10bit|8bit)\b", RxOpts),
-        new(@"\b(web-?dl-?rip|web-?dl|webrip|bd-?rip|bdremux|blu-?ray|hdtv-?rip|hdtv|dvd-?rip|hd-?rip|hd-?tv|dvdscr|sat-?rip|iptv-?rip|tv-?rip|remux)\b", RxOpts),
-        new(@"\b(x264|x265|h\.?264|h\.?265|hevc(?:10)?|avc|xvid|divx)\b", RxOpts),
-        new(@"\b(aac(?:\d\.\d)?|ac3|dts(?:-?hd)?|truehd|atmos|flac|mp3|opus|eac3|dd\+?\d?(?:\.\d)?|5\.1|7\.1|2\.0)\b", RxOpts),
-        new(@"\b(rus|eng|jpn|ukr|multi|dub(?:lyazh)?|multi-?sub|sub(?:s)?|vo|original|line)\b", RxOpts),
-        new(@"\b(avo|dvo|mvo|proff?(?:essional)?|zakadr\w*|zakadrovyj|odnogolos\w*|dvuhgolos\w*|mnogogolos\w*|licenz\w*|liczenz\w*)\b", RxOpts),
+        new(@"\b(4k|8k|uhd|hdr\d*|sdr|hi10p|10bit|8bit|bd|dvd)\b", RxOpts),
+        new(@"\b(web-?dl-?rip|web-?dl|webrip|bd-?rip|bdremux|blu-?ray|hdtv-?rip|hdtv|dvd-?rip|hd-?rip|hd-?tv|dvdscr|sat-?rip|iptv-?rip|tv-?rip|remux|nf|amzn|dsnp|hmax|atvp)\b", RxOpts),
+        new(@"\b(x264|x265|h\.?264|h\.?265|hevc(?:10)?|avc|av1|xvid|divx|vp9)\b", RxOpts),
+        new(@"\b(aac(?:\d\.\d)?|ac3|dts(?:-?hd)?|truehd|atmos|flac|mp3|opus|eac3|ddp?\d?(?:\.\d)?|5\.1|7\.1|2\.0)\b", RxOpts),
+        new(@"\b(rus|eng|jpn|kor|ukr|multi|dub(?:lyazh)?|multi-?sub|sub(?:s)?|vo|original|line|raw|softsub|hardsub)\b", RxOpts),
+        new(@"\b(avo|dvo|mvo|proff?(?:essional)?|zakadr\w*|zakadrovyj|odnogolos\w*|dvuhgolos\w*|mnogogolos\w*|licenz\w*|liczenz\w*|hdrezka|lostfilm|cubik|kubik|novafilm|baibako|anilibria|shiza|dreamcast)\b", RxOpts),
         new(@"\b(19\d\d|20\d\d)\b", RxOpts),
         new(@"\.(mkv|mp4|avi|ts|mov|webm|flv|wmv|m4v)\b", RxOpts)
     };
@@ -60,20 +62,22 @@ public static class StrmParser
         ["sixth"] = 6, ["seventh"] = 7, ["eighth"] = 8, ["ninth"] = 9, ["tenth"] = 10
     };
 
-    private static readonly Regex SxxExxRx = new(@"s(\d{1,2})\s*[\.\-_]?\s*e(\d{1,4})", RxOpts);
+    private static readonly Regex SxxExxRx = new(@"(?<![a-zа-яё0-9])s(\d{1,2})\s*[\.\-_ ]?\s*e(?:p)?\s*(\d{1,4})(?![a-zа-яё0-9])", RxOpts);
+    private static readonly Regex ShortSeasonRx = new(@"(?<![a-zа-яё0-9])s(\d{1,2})(?![a-zа-яё0-9])", RxOpts);
     private static readonly Regex OrdinalWordRx;
     private static readonly Regex OrdinalNumRx = new(@"(\d{1,2})(?:st|nd|rd|th|-?й)\s*(?:season|сезон)", RxOpts);
-    private static readonly Regex NxNRx = new(@"(?:^|[^a-zа-яё0-9])(\d{1,2})\s*x\s*(\d{1,4})", RxOpts);
-    private static readonly Regex EpOnlyKwRx = new(@"(?:^|[^a-zа-яё0-9])(?:ep|episode|эпизод|серия|вып(?:уск)?|№|#)\.?\s*№?\s*(\d{1,5})", RxOpts);
-    private static readonly Regex EpOnlyStartRx = new(@"^\s*(?:e)?(\d{1,5})\s*[_\-\.\s]", RxOpts);
-    private static readonly Regex EpOnlyDashRx = new(@"[\-–—]\s*(\d{2,5})\s*[\-–—]", RxOpts);
-    private static readonly Regex EpOnlyAbsRx = new(@"(?:^|[^a-zа-яё0-9])(?:e)?(0\d+|\d{3,5})", RxOpts);
+    private static readonly Regex NxNRx = new(@"(?:^|[^a-zа-яё0-9])(\d{1,2})\s*x\s*(\d{1,4})(?![a-zа-яё0-9])", RxOpts);
+    private static readonly Regex EpOnlyKwRx = new(@"(?:^|[^a-zа-яё0-9])(?:ep|episode|эпизод|серия|вып(?:уск)?|№|#)\.?\s*№?\s*(\d{1,4})(?![a-zа-яё0-9])", RxOpts);
+    private static readonly Regex EpOnlyStartRx = new(@"^\s*(?:e)?(\d{1,4})\s*[_\-\.\s]", RxOpts);
+    private static readonly Regex EpOnlyDashRx = new(@"[\-–—]\s*(\d{1,4})\s*(?:[\-–—]|$)", RxOpts);
+    private static readonly Regex EpOnlyTrailingRx = new(@"(?:^|[\s._\-])(\d{1,3})\s*$", RxOpts);
+    private static readonly Regex EpOnlyAbsRx = new(@"(?:^|[^a-zа-яё0-9])(?:e)?(0\d{1,3}|\d{3,4})(?![a-zа-яё0-9])", RxOpts);
     private static readonly Regex AnyNumRx = new(@"\d+", RxOpts);
 
     private static readonly Regex SeasonBeforeRx = new($@"(?<![a-zа-яё0-9])(\d{{1,2}})\s*[\.\-_ ]?\s*(?<![a-zа-яё]){SeasonKw}", RxOpts);
     private static readonly Regex SeasonAfterRx = new($@"(?<![a-zа-яё0-9]){SeasonKw}\.?\s*[\.\-_ ]?\s*№?\s*(\d{{1,2}})", RxOpts);
-    private static readonly Regex EpisodeBeforeRx = new($@"(?<![a-zа-яё0-9])(\d{{1,5}})\s*[\.\-_ ]?\s*(?<![a-zа-яё]){EpisodeKw}", RxOpts);
-    private static readonly Regex EpisodeAfterRx = new($@"(?<![a-zа-яё0-9]){EpisodeKw}\.?\s*[\.\-_ ]?\s*№?\s*(\d{{1,5}})", RxOpts);
+    private static readonly Regex EpisodeBeforeRx = new($@"(?<![a-zа-яё0-9])(\d{{1,4}})\s*[\.\-_ ]?\s*(?<![a-zа-яё]){EpisodeKw}", RxOpts);
+    private static readonly Regex EpisodeAfterRx = new($@"(?<![a-zа-яё0-9]){EpisodeKw}\.?\s*[\.\-_ ]?\s*№?\s*(\d{{1,4}})", RxOpts);
 
     private static readonly string[] MoviePartExts = { ".mkv", ".mp4", ".avi" };
 
@@ -88,16 +92,25 @@ public static class StrmParser
             RxOpts);
     }
 
+    public static string StripVideoExtension(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+        var s = input.Trim();
+        return TrailingExtRx.Replace(s, string.Empty).Trim();
+    }
+
     public static string CleanReleaseJunk(string input)
     {
-        var cleaned = BracketsJunkRx.Replace(input ?? string.Empty, string.Empty).Trim();
-        return MultiSpaceRx.Replace(cleaned, " ");
+        var withoutExt = StripVideoExtension(input ?? string.Empty);
+        var cleaned = BracketsJunkRx.Replace(withoutExt, string.Empty).Trim();
+        return MultiSpaceRx.Replace(cleaned, " ").Trim(' ', '-', '_', '.');
     }
 
     public static string SanitizeSafeTitle(string input)
     {
         var clean = CleanReleaseJunk(input);
         clean = SafeTitleRx.Replace(clean, string.Empty).Trim();
+        clean = MultiSpaceRx.Replace(clean, " ").Trim(' ', '-', '_', '.');
         return string.IsNullOrWhiteSpace(clean) ? "Video" : clean;
     }
 
@@ -110,7 +123,7 @@ public static class StrmParser
         }
 
         clean = SafeTitleRx.Replace(clean, string.Empty).Trim();
-        clean = MultiSpaceRx.Replace(clean, " ");
+        clean = MultiSpaceRx.Replace(clean, " ").Trim(' ', '-', '_', '.');
 
         if (replaceSpacesWithUnderscore)
         {
@@ -138,25 +151,82 @@ public static class StrmParser
 
     private static int? ParseInt(string value)
     {
-        return int.TryParse(value.TrimStart('0').PadLeft(1, '0'), out var num) ? num : null;
+        var trimmed = value.TrimStart('0');
+        return int.TryParse(string.IsNullOrEmpty(trimmed) ? "0" : trimmed, out var num) ? num : null;
     }
 
-    private static int? FindEpisodeOnly(string text)
+    private static string StripNoise(string input)
     {
-        var m = EpOnlyKwRx.Match(text);
+        var clean = VersionSuffixRx.Replace(StripVideoExtension(input).ToLowerInvariant(), string.Empty);
+        foreach (var p in NoisePatterns)
+        {
+            clean = p.Replace(clean, " ");
+        }
+
+        return MultiSpaceRx.Replace(clean, " ").Trim();
+    }
+
+    private static int? FindSeasonInText(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var t = text.ToLowerInvariant();
+
+        if (SpecialsRx.IsMatch(t)) return 0;
+
+        var ordMatch = OrdinalWordRx.Match(t);
+        if (ordMatch.Success && OrdinalMap.TryGetValue(ordMatch.Groups["ord"].Value, out var ordSeason) && IsPlausible(ordSeason, null))
+        {
+            return ordSeason;
+        }
+
+        var onum = OrdinalNumRx.Match(t);
+        if (onum.Success)
+        {
+            var s = ParseInt(onum.Groups[1].Value);
+            if (IsPlausible(s, null)) return s;
+        }
+
+        var sm = FindKeywordMatch(t, SeasonBeforeRx, SeasonAfterRx);
+        if (sm.Success)
+        {
+            var s = ParseInt(sm.Groups[1].Value);
+            if (IsPlausible(s, null)) return s;
+        }
+
+        var sShort = ShortSeasonRx.Match(t);
+        if (sShort.Success)
+        {
+            var s = ParseInt(sShort.Groups[1].Value);
+            if (IsPlausible(s, null)) return s;
+        }
+
+        return null;
+    }
+
+    private static int? FindEpisodeOnly(string cleanTitle)
+    {
+        var m = EpOnlyKwRx.Match(cleanTitle);
         if (m.Success) return ParseInt(m.Groups[1].Value);
 
-        m = EpOnlyStartRx.Match(text);
+        m = EpOnlyStartRx.Match(cleanTitle);
         if (m.Success) return ParseInt(m.Groups[1].Value);
 
-        m = EpOnlyDashRx.Match(text);
+        m = EpOnlyDashRx.Match(cleanTitle);
         if (m.Success) return ParseInt(m.Groups[1].Value);
 
-        m = EpOnlyAbsRx.Match(text);
+        m = EpOnlyTrailingRx.Match(cleanTitle);
         if (m.Success) return ParseInt(m.Groups[1].Value);
 
-        var num = AnyNumRx.Match(text);
-        if (num.Success) return ParseInt(num.Value);
+        m = EpOnlyAbsRx.Match(cleanTitle);
+        if (m.Success) return ParseInt(m.Groups[1].Value);
+
+        var nums = AnyNumRx.Matches(cleanTitle);
+        if (nums.Count > 0)
+        {
+            // Prefer the last plausible number so titles like "1917" or "2001" don't swallow episode index
+            var candidate = ParseInt(nums[^1].Value);
+            if (IsPlausible(null, candidate)) return candidate;
+        }
 
         return null;
     }
@@ -195,16 +265,17 @@ public static class StrmParser
         return (season, episode);
     }
 
-    public static (int? Season, int? Episode) ExtractMeta(string title)
+    public static (int? Season, int? Episode) ExtractMeta(string filePath, string? torrentTitle = null)
     {
-        var t = VersionSuffixRx.Replace((title ?? string.Empty).ToLowerInvariant(), string.Empty);
-        var cleanTitle = t;
-        foreach (var p in NoisePatterns)
-        {
-            cleanTitle = p.Replace(cleanTitle, " ");
-        }
+        var fileName = Path.GetFileName(filePath ?? string.Empty);
+        var rawStem = StripVideoExtension(fileName);
+        var t = VersionSuffixRx.Replace(rawStem.ToLowerInvariant(), string.Empty);
+        var cleanTitle = StripNoise(rawStem);
 
-        // 1. Жёсткая сцепка s01e01
+        int? season = null;
+        int? episode = null;
+
+        // 1. Explicit S01E01 / s1.e02 / s01ep03 in filename
         var m = SxxExxRx.Match(t);
         if (m.Success)
         {
@@ -213,77 +284,99 @@ public static class StrmParser
             if (IsPlausible(s, e)) return (s, e);
         }
 
-        // 2. Порядковый сезон словом или числом ("Second Season", "2nd Season", "Второй сезон", "3-й сезон")
+        // 2. Ordinal season in filename ("Second Season", "2nd Season", "Второй сезон", "3-й сезон")
         var ordMatch = OrdinalWordRx.Match(t);
-        if (ordMatch.Success && OrdinalMap.TryGetValue(ordMatch.Groups["ord"].Value, out var ordSeason))
+        if (ordMatch.Success && OrdinalMap.TryGetValue(ordMatch.Groups["ord"].Value, out var ordSeason) && IsPlausible(ordSeason, null))
         {
-            if (IsPlausible(ordSeason, null))
-            {
-                return (ordSeason, FindEpisodeOnly(cleanTitle));
-            }
+            season = ordSeason;
+            episode = FindEpisodeOnly(cleanTitle);
+            return (season, episode);
         }
-        else
+
+        var onum = OrdinalNumRx.Match(t);
+        if (onum.Success)
         {
-            var onum = OrdinalNumRx.Match(t);
-            if (onum.Success)
+            var s = ParseInt(onum.Groups[1].Value);
+            if (IsPlausible(s, null))
             {
-                var s = ParseInt(onum.Groups[1].Value);
-                if (IsPlausible(s, null))
-                {
-                    return (s, FindEpisodeOnly(cleanTitle));
-                }
+                return (s, FindEpisodeOnly(cleanTitle));
             }
         }
 
-        // 2b. Ключевые слова на исходной строке
+        // 3. Explicit season/episode keywords in filename
         var se = FindSeasonEpisode(t);
         if ((se.Season.HasValue || se.Episode.HasValue) && IsPlausible(se.Season, se.Episode))
         {
-            return se;
+            season = se.Season;
+            episode = se.Episode;
         }
 
-        // 3. Формат NxN (1x01, 01x05)
-        m = NxNRx.Match(cleanTitle);
-        if (m.Success)
+        // 4. NxN (1x01, 01x05) on noise-stripped filename
+        if (!season.HasValue || !episode.HasValue)
         {
-            var s = ParseInt(m.Groups[1].Value);
-            var e = ParseInt(m.Groups[2].Value);
-            if (IsPlausible(s, e)) return (s, e);
-        }
-
-        // 4. Резервный поиск ключевых слов на очищенной строке
-        se = FindSeasonEpisode(cleanTitle);
-        if ((se.Season.HasValue || se.Episode.HasValue) && IsPlausible(se.Season, se.Episode))
-        {
-            return se;
-        }
-
-        // 5. Номер в начале имени файла
-        m = EpOnlyStartRx.Match(cleanTitle);
-        if (m.Success) return (null, ParseInt(m.Groups[1].Value));
-
-        // 6. Номер между дефисами/тире
-        m = EpOnlyDashRx.Match(cleanTitle);
-        if (m.Success) return (null, ParseInt(m.Groups[1].Value));
-
-        // 7. Абсолютная нумерация (ведущий 0 или 3+ цифры)
-        m = EpOnlyAbsRx.Match(cleanTitle);
-        if (m.Success) return (null, ParseInt(m.Groups[1].Value));
-
-        // 8. Резерв для плоских списков
-        var nums = AnyNumRx.Matches(cleanTitle);
-        if (nums.Count > 0)
-        {
-            var first = ParseInt(nums[0].Value);
-            if (nums.Count >= 2 && first.HasValue && first.Value <= 30)
+            m = NxNRx.Match(cleanTitle);
+            if (m.Success)
             {
-                return (first, ParseInt(nums[1].Value));
+                var s = ParseInt(m.Groups[1].Value);
+                var e = ParseInt(m.Groups[2].Value);
+                if (IsPlausible(s, e)) return (s, e);
+            }
+        }
+
+        // 5. Keyword fallback on noise-stripped filename
+        if (!season.HasValue && !episode.HasValue)
+        {
+            se = FindSeasonEpisode(cleanTitle);
+            if ((se.Season.HasValue || se.Episode.HasValue) && IsPlausible(se.Season, se.Episode))
+            {
+                season = se.Season;
+                episode = se.Episode;
+            }
+        }
+
+        // 6. Episode-only heuristics on clean filename (handles "Мышь - Mouse 01 .mp4", "01.mkv", "Show - 05 - Title.mkv")
+        if (!episode.HasValue)
+        {
+            episode = FindEpisodeOnly(cleanTitle);
+        }
+
+        // 7. If season is still unknown, inspect parent directories and torrent title
+        if (!season.HasValue)
+        {
+            var dirPart = Path.GetDirectoryName(filePath ?? string.Empty);
+            if (!string.IsNullOrWhiteSpace(dirPart))
+            {
+                var segments = dirPart.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+                for (var i = segments.Length - 1; i >= 0; i--)
+                {
+                    var found = FindSeasonInText(segments[i]);
+                    if (found.HasValue)
+                    {
+                        season = found;
+                        break;
+                    }
+                }
             }
 
-            return (null, first);
+            if (!season.HasValue && SpecialsRx.IsMatch(t))
+            {
+                season = 0;
+            }
+
+            if (!season.HasValue && !string.IsNullOrWhiteSpace(torrentTitle))
+            {
+                season = FindSeasonInText(torrentTitle);
+            }
         }
 
-        return (null, null);
+        return (season, episode);
+    }
+
+    public static string FormatEpisodeCode(int season, int? episode)
+    {
+        if (!episode.HasValue) return $"S{season:D2}";
+        var epStr = episode.Value >= 100 ? episode.Value.ToString() : $"{episode.Value:D2}";
+        return $"S{season:D2}E{epStr}";
     }
 
     public static ExportPlan BuildPlan(
@@ -295,8 +388,11 @@ public static class StrmParser
         string requestedKind,
         string? customFolderName,
         bool replaceSpacesWithUnderscore,
-        IReadOnlyList<StrmSourceFile> selectedFiles)
+        IReadOnlyList<StrmSourceFile> selectedFiles,
+        int defaultSeason = 1)
     {
+        if (defaultSeason < 0 || defaultSeason > 99) defaultSeason = 1;
+
         var isMovie = requestedKind?.ToLowerInvariant() switch
         {
             "movie" => true,
@@ -330,16 +426,7 @@ public static class StrmParser
                 relDir = string.Empty;
                 if (selectedFiles.Count > 1)
                 {
-                    var ext = Path.GetExtension(rawFileName).ToLowerInvariant();
-                    if (MoviePartExts.Contains(ext))
-                    {
-                        strmName = $"{folderName}_pt{partIdx}{ext}.strm";
-                    }
-                    else
-                    {
-                        strmName = $"{folderName}_pt{partIdx}.strm";
-                    }
-
+                    strmName = $"{folderName}_pt{partIdx}.strm";
                     partIdx++;
                 }
                 else
@@ -349,22 +436,22 @@ public static class StrmParser
             }
             else
             {
-                (season, episode) = ExtractMeta(rawFileName);
-                string prefix;
-                if (season.HasValue)
+                (season, episode) = ExtractMeta(file.Path, torrentTitle);
+                var resolvedSeason = season ?? defaultSeason;
+                season = resolvedSeason;
+
+                relDir = resolvedSeason == 0 ? "Specials" : $"Season {resolvedSeason:D2}";
+                var epCode = FormatEpisodeCode(resolvedSeason, episode);
+
+                if (episode.HasValue)
                 {
-                    relDir = $"Season {season.Value:D2}";
-                    prefix = episode.HasValue
-                        ? $"S{season.Value:D2}E{episode.Value:D2}"
-                        : $"S{season.Value:D2}";
+                    // Jellyfin's recommended TV naming: Show Name - S01E01.strm
+                    strmName = $"{folderName} - {epCode}.strm";
                 }
                 else
                 {
-                    relDir = string.Empty;
-                    prefix = episode.HasValue ? $"E{episode.Value:D4}" : "Video";
+                    strmName = $"{folderName} - {epCode} - {safeTitle}.strm";
                 }
-
-                strmName = $"{prefix} - {safeTitle}.strm";
             }
 
             var relPath = string.IsNullOrEmpty(relDir) ? strmName : Path.Combine(relDir, strmName);
