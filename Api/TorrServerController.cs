@@ -287,15 +287,28 @@ public class TorrServerController : ControllerBase
             var baseFull = EnsureInsideRoot(rootFull, plan.FolderName);
             Directory.CreateDirectory(baseFull);
 
+            var customPathMap = (req.Files ?? new List<ExportFileDto>())
+                .Where(f => !string.IsNullOrWhiteSpace(f.CustomRelativePath))
+                .GroupBy(f => f.Id)
+                .ToDictionary(g => g.Key, g => g.First().CustomRelativePath!.Trim());
+
             var written = 0;
             foreach (var entry in plan.Entries)
             {
-                var targetDir = string.IsNullOrEmpty(entry.RelativeDir)
-                    ? baseFull
-                    : EnsureInsideRoot(baseFull, entry.RelativeDir);
-                Directory.CreateDirectory(targetDir);
+                var relPath = entry.RelativePath;
+                if (customPathMap.TryGetValue(entry.FileId, out var customRel))
+                {
+                    relPath = customRel.Replace('\\', '/').TrimStart('/');
+                    if (!relPath.EndsWith(".strm", StringComparison.OrdinalIgnoreCase))
+                    {
+                        relPath += ".strm";
+                    }
+                }
 
-                var filePath = EnsureInsideRoot(baseFull, entry.RelativePath);
+                var filePath = EnsureInsideRoot(baseFull, relPath);
+                var targetDir = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrEmpty(targetDir)) Directory.CreateDirectory(targetDir);
+
                 if (!req.OverwriteExisting && System.IO.File.Exists(filePath))
                 {
                     continue;
@@ -984,6 +997,7 @@ public class ExportFileDto
     public int Id { get; set; }
     public string Path { get; set; } = string.Empty;
     public long Length { get; set; }
+    public string? CustomRelativePath { get; set; }
 }
 
 public class NfoMetadataDto

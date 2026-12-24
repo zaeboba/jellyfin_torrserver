@@ -78,12 +78,23 @@ const I18N = {
         none: "none",
         torrent_files: "Video files in torrent ({n})",
         no_video_files: "No video files yet — TorrServer may still be fetching metadata.",
-        preview_label: "Disk structure preview (Jellyfin-ready)",
+        preview_label: "Disk structure preview (editable, Jellyfin-checked)",
         calculating: "Calculating…",
         pick_one_file: "Select at least one file.",
         preview_type: "Type",
         preview_folder: "Folder",
         preview_err: "Preview error: {msg}",
+        preview_col_src: "Source file",
+        preview_col_target: "Target .strm path",
+        preview_col_status: "Check",
+        preview_warn_count: "{n} issue(s) to check",
+        preview_all_ok: "All names match Jellyfin rules",
+        val_ok: "OK",
+        val_dup: "Duplicate",
+        val_collision: "Collision _N",
+        val_no_season: "No Season dir",
+        val_no_sxe: "No SxxExx",
+        val_vid_ext: "Video ext",
         btn_del_torrent: "Delete from TorrServer",
         btn_refresh_preview: "Refresh preview",
         btn_do_export: "Export .strm to disk",
@@ -205,12 +216,23 @@ const I18N = {
         none: "нет",
         torrent_files: "Видеофайлы в торренте ({n})",
         no_video_files: "Видеофайлы ещё не подгрузились — TorrServer может получать метаданные.",
-        preview_label: "Предпросмотр структуры (под Jellyfin)",
+        preview_label: "Предпросмотр структуры (редактируемый, с проверкой Jellyfin)",
         calculating: "Расчёт…",
         pick_one_file: "Выберите хотя бы один файл.",
         preview_type: "Тип",
         preview_folder: "Папка",
         preview_err: "Ошибка предпросмотра: {msg}",
+        preview_col_src: "Исходный файл",
+        preview_col_target: "Итоговый путь .strm",
+        preview_col_status: "Проверка",
+        preview_warn_count: "Проверьте строк: {n}",
+        preview_all_ok: "Все имена соответствуют Jellyfin",
+        val_ok: "OK",
+        val_dup: "Дубль",
+        val_collision: "Коллизия _N",
+        val_no_season: "Нет Season",
+        val_no_sxe: "Нет SxxExx",
+        val_vid_ext: "Лишнее расш.",
         btn_del_torrent: "Удалить из TorrServer",
         btn_refresh_preview: "Обновить дерево",
         btn_do_export: "Экспортировать .strm",
@@ -930,6 +952,28 @@ function closeModal() {
     host.classList.add("ts-hidden");
 }
 
+function validateJellyfinPath(relPath, kind, dupSet) {
+    const clean = String(relPath || "").replace(/\\/g, "/").trim();
+    const norm = clean.toLowerCase();
+    if (!clean) return { level: "err", key: "val_dup" };
+    if (dupSet && dupSet.has(norm)) return { level: "err", key: "val_dup" };
+    if (/\.(mkv|mp4|avi|mov|ts|m4v|webm|wmv|flv)\.strm$/i.test(clean)) {
+        return { level: "warn", key: "val_vid_ext" };
+    }
+    if (kind === "tv") {
+        if (/s\d{1,2}e\d{1,4}_\d+\.strm$/i.test(clean)) {
+            return { level: "warn", key: "val_collision" };
+        }
+        if (!/^(Season\s+\d{1,2}|Specials)\//i.test(clean)) {
+            return { level: "warn", key: "val_no_season" };
+        }
+        if (!/s\d{1,2}e\d{1,4}/i.test(clean)) {
+            return { level: "warn", key: "val_no_sxe" };
+        }
+    }
+    return { level: "ok", key: "val_ok" };
+}
+
 function openExportModal(torrent) {
     const page = getPage();
     const srv = getActiveServer();
@@ -937,6 +981,8 @@ function openExportModal(torrent) {
 
     let posterDataUrl = null;
     let fanartDataUrl = null;
+    let lastPlanKind = "tv";
+    const customPaths = new Map();
     const host = page.querySelector("#tsModalHost");
     host.classList.remove("ts-hidden");
 
@@ -1001,7 +1047,8 @@ function openExportModal(torrent) {
                 </div>
                 <div class="ts-field" style="margin-bottom:16px;">
                     <label>${esc(t("preview_label"))}</label>
-                    <div id="tsExpPreview" class="ts-tree">${esc(t("calculating"))}</div>
+                    <div id="tsExpSummary" class="ts-exp-summary"></div>
+                    <div id="tsExpPreview" class="ts-filelist" style="max-height:300px;">${esc(t("calculating"))}</div>
                 </div>
                 <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
                     <button type="button" id="tsBtnDelTorrent" class="ts-btn ts-btn-danger">${esc(t("btn_del_torrent"))}</button>
@@ -1018,9 +1065,15 @@ function openExportModal(torrent) {
         if (e.target.id === "tsModalBackdrop") closeModal();
     });
 
-    function buildReq() {
+    function buildReq(includeCustomPaths) {
         const checkedIds = new Set(Array.from(host.querySelectorAll(".ts-exp-file:checked")).map(c => Number(c.value)));
-        const selected = files.filter(f => checkedIds.has(f.id));
+        const selected = files.filter(f => checkedIds.has(f.id)).map(f => {
+            const copy = { id: f.id, path: f.path, length: f.length };
+            if (includeCustomPaths && customPaths.has(f.id)) {
+                copy.customRelativePath = customPaths.get(f.id);
+            }
+            return copy;
+        });
         const defSeason = parseInt(host.querySelector("#tsExpDefaultSeason").value, 10);
         return {
             serverId: srv.Id,
@@ -1045,11 +1098,54 @@ function openExportModal(torrent) {
         };
     }
 
-    async function updatePreview() {
+    function refreshValidationBadges() {
+        const rows = Array.from(host.querySelectorAll(".ts-exp-preview-row"));
+        const counts = new Map();
+        rows.forEach(r => {
+            const val = (r.querySelector(".ts-exp-target-input")?.value || "").replace(/\\/g, "/").trim().toLowerCase();
+            if (val) counts.set(val, (counts.get(val) || 0) + 1);
+        });
+        const dupSet = new Set();
+        counts.forEach((cnt, key) => { if (cnt > 1) dupSet.add(key); });
+
+        let issues = 0;
+        rows.forEach(r => {
+            const inp = r.querySelector(".ts-exp-target-input");
+            const badge = r.querySelector(".ts-exp-status-badge");
+            if (!inp || !badge) return;
+            const res = validateJellyfinPath(inp.value, lastPlanKind, dupSet);
+            r.classList.toggle("is-warn", res.level === "warn");
+            r.classList.toggle("is-err", res.level === "err");
+            if (res.level === "err") {
+                badge.className = "ts-badge ts-badge-dead ts-exp-status-badge";
+                issues++;
+            } else if (res.level === "warn") {
+                badge.className = "ts-badge ts-badge-warn ts-exp-status-badge";
+                issues++;
+            } else {
+                badge.className = "ts-badge ts-badge-alive ts-exp-status-badge";
+            }
+            badge.textContent = t(res.key);
+        });
+
+        const sumEl = host.querySelector("#tsExpSummary");
+        if (sumEl && rows.length > 0) {
+            const baseText = sumEl.dataset.base || "";
+            const badgeHtml = issues > 0
+                ? `<span class="ts-badge ts-badge-warn">${esc(t("preview_warn_count", { n: issues }))}</span>`
+                : `<span class="ts-badge ts-badge-alive">${esc(t("preview_all_ok"))}</span>`;
+            sumEl.innerHTML = `<span>${esc(baseText)}</span>${badgeHtml}`;
+        }
+    }
+
+    async function updatePreview(resetCustom = false) {
         const treeEl = host.querySelector("#tsExpPreview");
-        const req = buildReq();
+        const sumEl = host.querySelector("#tsExpSummary");
+        if (resetCustom) customPaths.clear();
+        const req = buildReq(false);
         if (req.files.length === 0) {
-            treeEl.textContent = t("pick_one_file");
+            if (sumEl) sumEl.innerHTML = "";
+            treeEl.innerHTML = `<div style="padding:10px;color:var(--ts-muted);font-size:12.5px;">${esc(t("pick_one_file"))}</div>`;
             return;
         }
         try {
@@ -1058,25 +1154,48 @@ function openExportModal(torrent) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(req)
             });
-            const lines = [
-                `${t("preview_type")}: ${plan.kind === "movie" ? t("kind_movie").toUpperCase() : t("kind_tv").toUpperCase()}`,
-                `${t("preview_folder")}: ${plan.baseDir}`,
-                ""
-            ];
-            (plan.entries || []).forEach(e => lines.push(`  • ${e.relativePath}`));
-            if (req.saveNfo) lines.push(`  • ${plan.kind === "movie" ? "movie.nfo" : "tvshow.nfo"}`);
-            treeEl.textContent = lines.join("\n");
+            lastPlanKind = plan.kind || "tv";
+            const baseInfo = `${t("preview_type")}: ${lastPlanKind === "movie" ? t("kind_movie").toUpperCase() : t("kind_tv").toUpperCase()} · ${t("preview_folder")}: ${plan.baseDir}`;
+            if (sumEl) sumEl.dataset.base = baseInfo;
+
+            const rowsHtml = (plan.entries || []).map(e => {
+                const value = customPaths.has(e.fileId) ? customPaths.get(e.fileId) : e.relativePath;
+                const srcShort = String(e.sourcePath || "").split(/[\\/]/).pop() || e.sourcePath;
+                return `
+                <div class="ts-exp-preview-row" data-file-id="${e.fileId}">
+                    <span class="ts-exp-src" title="${esc(e.sourcePath)}">${esc(srcShort)}</span>
+                    <input type="text" class="ts-input ts-exp-target-input" value="${esc(value)}" />
+                    <span class="ts-badge ts-badge-alive ts-exp-status-badge">OK</span>
+                </div>`;
+            }).join("");
+
+            treeEl.innerHTML = `
+                <div class="ts-exp-preview-row" style="padding-top:2px;font-size:10.5px;text-transform:uppercase;letter-spacing:0.09em;color:var(--ts-muted-dim);">
+                    <span>${esc(t("preview_col_src"))}</span>
+                    <span>${esc(t("preview_col_target"))}</span>
+                    <span>${esc(t("preview_col_status"))}</span>
+                </div>
+                ${rowsHtml}`;
+
+            treeEl.querySelectorAll(".ts-exp-target-input").forEach(inp => {
+                inp.addEventListener("input", () => {
+                    const id = Number(inp.closest(".ts-exp-preview-row").dataset.fileId);
+                    customPaths.set(id, inp.value.trim());
+                    refreshValidationBadges();
+                });
+            });
+            refreshValidationBadges();
         } catch (err) {
-            treeEl.textContent = t("preview_err", { msg: err.message });
+            treeEl.innerHTML = `<div style="padding:10px;color:var(--ts-err);font-size:12.5px;">${esc(t("preview_err", { msg: err.message }))}</div>`;
         }
     }
 
     host.querySelector("#tsModalClose").addEventListener("click", closeModal);
-    host.querySelector("#tsBtnRefreshPreview").addEventListener("click", updatePreview);
+    host.querySelector("#tsBtnRefreshPreview").addEventListener("click", () => updatePreview(true));
     ["#tsExpFolder", "#tsExpKind", "#tsExpDefaultSeason", "#tsExpUnderscore", "#tsExpSaveNfo"].forEach(sel => {
-        host.querySelector(sel).addEventListener("change", updatePreview);
+        host.querySelector(sel).addEventListener("change", () => updatePreview(true));
     });
-    host.querySelectorAll(".ts-exp-file").forEach(el => el.addEventListener("change", updatePreview));
+    host.querySelectorAll(".ts-exp-file").forEach(el => el.addEventListener("change", () => updatePreview(false)));
 
     host.querySelector("#tsExpPoster").addEventListener("change", async (e) => {
         if (e.target.files[0]) posterDataUrl = await readFileAsDataUrl(e.target.files[0]);
@@ -1086,7 +1205,7 @@ function openExportModal(torrent) {
     });
 
     host.querySelector("#tsBtnDoExport").addEventListener("click", async () => {
-        const req = buildReq();
+        const req = buildReq(true);
         if (req.files.length === 0) return toast(t("toast_select_files"), true);
         try {
             const res = await apiFetch("Export", {
