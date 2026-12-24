@@ -12,8 +12,8 @@
         "changelog": "UI в стиле Aurelia, двуязычный интерфейс EN/RU, live-обновление после добавления magnet/.torrent, улучшенный парсер сезонов и серий (Season XX/Show - SXXEYY.strm), переименование .strm в редакторе медиатеки и вкладка Letterboxd Picks.",
         "targetAbi": "10.10.0.0",
         "sourceUrl": "https://github.com/zaeboba/jellyfin_torrserver/releases/download/release/Jellyfin.Plugin.TorrServer_1.0.0.0.zip",
-        "checksum": "dcfe0f2504f94bf2a80746d0cd8980f9",
-        "timestamp": "2026-12-24T21:49:20Z"
+        "checksum": "5bdbafa5a96501a0bde67e08e526ace0",
+        "timestamp": "2026-12-24T21:51:59Z"
       }
     ]
   }
