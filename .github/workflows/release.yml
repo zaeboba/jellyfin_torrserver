@@ -1,0 +1,88 @@
+name: Build & Publish Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**.cs"
+      - "**.csproj"
+      - "Configuration/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Read plugin version from csproj
+        id: meta
+        run: |
+          VERSION=$(grep -oP '<Version>\K[^<]+' Jellyfin.Plugin.TorrServer.csproj | head -n1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "zip=Jellyfin.Plugin.TorrServer_${VERSION}.zip" >> "$GITHUB_OUTPUT"
+          echo "Detected version: $VERSION"
+
+      - name: Build plugin (Release)
+        run: dotnet publish Jellyfin.Plugin.TorrServer.csproj -c Release -o publish
+
+      - name: Package release zip & compute MD5
+        id: pkg
+        run: |
+          ZIP="${{ steps.meta.outputs.zip }}"
+          zip -j "$ZIP" publish/Jellyfin.Plugin.TorrServer.dll
+          MD5=$(md5sum "$ZIP" | awk '{print $1}')
+          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          echo "md5=$MD5" >> "$GITHUB_OUTPUT"
+          echo "timestamp=$TIMESTAMP" >> "$GITHUB_OUTPUT"
+          echo "MD5: $MD5"
+
+      - name: Upload asset to GitHub Release (tag: release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ZIP="${{ steps.meta.outputs.zip }}"
+          if gh release view release >/dev/null 2>&1; then
+            gh release upload release "$ZIP" --clobber
+          else
+            gh release create release "$ZIP" --title "${{ steps.meta.outputs.version }}" --notes "Automated release build"
+          fi
+
+      - name: Update manifest.json checksum & timestamp
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          MD5="${{ steps.pkg.outputs.md5 }}"
+          TIMESTAMP="${{ steps.pkg.outputs.timestamp }}"
+          URL="https://github.com/${{ github.repository }}/releases/download/release/${{ steps.meta.outputs.zip }}"
+
+          jq --arg ver "$VERSION" --arg md5 "$MD5" --arg ts "$TIMESTAMP" --arg url "$URL" '
+            .[0].versions |= map(
+              if .version == $ver then
+                .checksum = $md5 | .timestamp = $ts | .sourceUrl = $url
+              else . end
+            )
+          ' manifest.json > manifest.json.tmp && mv manifest.json.tmp manifest.json
+
+          if git diff --quiet manifest.json; then
+            echo "manifest.json is already up to date."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add manifest.json
+            git commit -m "chore: update manifest.json for $VERSION [skip ci]"
+            git push
+          fi
