@@ -51,7 +51,7 @@ jobs:
           echo "timestamp=$TIMESTAMP" >> "$GITHUB_OUTPUT"
           echo "MD5: $MD5"
 
-      - name: Upload asset to GitHub Release (tag: release)
+      - name: Upload asset to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
