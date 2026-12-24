@@ -67,6 +67,7 @@ public static class StrmParser
     private static readonly Regex OrdinalWordRx;
     private static readonly Regex OrdinalNumRx = new(@"(\d{1,2})(?:st|nd|rd|th|-?й)\s*(?:season|сезон)", RxOpts);
     private static readonly Regex NxNRx = new(@"(?:^|[^a-zа-яё0-9])(\d{1,2})\s*x\s*(\d{1,4})(?![a-zа-яё0-9])", RxOpts);
+    private static readonly Regex LeadingSeasonSepEpRx = new(@"^\s*(\d{1,2})\s*[-–—_]\s*(\d{1,3})(?=\s|[-–—_.]|$)", RxOpts);
     private static readonly Regex EpOnlyKwRx = new(@"(?:^|[^a-zа-яё0-9])(?:ep|episode|эпизод|серия|вып(?:уск)?|№|#)\.?\s*№?\s*(\d{1,4})(?![a-zа-яё0-9])", RxOpts);
     private static readonly Regex EpOnlyStartRx = new(@"^\s*(?:e)?(\d{1,4})\s*[_\-\.\s]", RxOpts);
     private static readonly Regex EpOnlyDashRx = new(@"[\-–—]\s*(\d{1,4})\s*(?:[\-–—]|$)", RxOpts);
@@ -331,6 +332,21 @@ public static class StrmParser
             {
                 season = se.Season;
                 episode = se.Episode;
+            }
+        }
+
+        // 5b. Leading season-episode separator ("1-10 Histories (HD)", "3-01 Meaning", "2_05 Title")
+        if (!season.HasValue || !episode.HasValue)
+        {
+            var lse = LeadingSeasonSepEpRx.Match(rawStem);
+            if (lse.Success)
+            {
+                var ls = ParseInt(lse.Groups[1].Value);
+                var le = ParseInt(lse.Groups[2].Value);
+                if (ls.HasValue && ls.Value >= 1 && ls.Value <= 30 && le.HasValue && IsPlausible(ls, le))
+                {
+                    return (ls, le);
+                }
             }
         }
 
