@@ -1,0 +1,13 @@
+bin/
+obj/
+publish/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.dll
+*.pdb
+*.zip
+.DS_Store
+Thumbs.db

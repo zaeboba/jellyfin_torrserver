@@ -1,0 +1,896 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Jellyfin.Plugin.TorrServer.Configuration;
+using Jellyfin.Plugin.TorrServer.Services;
+using MediaBrowser.Controller.Library;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.TorrServer.Api;
+
+[ApiController]
+[Authorize(Policy = "RequiresElevation")]
+[Route("TorrServerSync")]
+public class TorrServerController : ControllerBase
+{
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILibraryManager _libraryManager;
+    private readonly ILogger<TorrServerController> _logger;
+
+    private static readonly Regex LinkHashRx = new(@"[?&]link=([a-fA-F0-9]{32,64}|urn:btih:[^&\s]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly string[] PosterNames = { "poster.jpg", "poster.jpeg", "poster.png", "poster.webp", "folder.jpg", "folder.png" };
+    private static readonly string[] FanartNames = { "fanart.jpg", "fanart.jpeg", "fanart.png", "fanart.webp", "backdrop.jpg", "backdrop.png" };
+    private static readonly Dictionary<string, string> MimeToExt = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["image/jpeg"] = ".jpg",
+        ["image/jpg"] = ".jpg",
+        ["image/png"] = ".png",
+        ["image/webp"] = ".webp"
+    };
+
+    public TorrServerController(
+        IHttpClientFactory httpClientFactory,
+        ILibraryManager libraryManager,
+        ILogger<TorrServerController> logger)
+    {
+        _httpClientFactory = httpClientFactory;
+        _libraryManager = libraryManager;
+        _logger = logger;
+    }
+
+    // ---------- Фронтенд-скрипт (ES-модуль) ----------
+
+    [HttpGet("assets/app.js")]
+    [AllowAnonymous]
+    public ActionResult GetAppJs()
+    {
+        var asm = typeof(Plugin).Assembly;
+        var resourceName = asm.GetManifestResourceNames()
+            .FirstOrDefault(n => n.EndsWith("Configuration.app.js", StringComparison.OrdinalIgnoreCase));
+        if (resourceName is null)
+        {
+            return NotFound("Embedded resource Configuration.app.js not found");
+        }
+
+        var stream = asm.GetManifestResourceStream(resourceName);
+        if (stream is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
+        return File(stream, "application/javascript; charset=utf-8");
+    }
+
+    // ---------- Проверка доступности ----------
+
+    [HttpPost("CheckStatus")]
+    public async Task<ActionResult> CheckStatus([FromBody] TorrServerNode node)
+    {
+        if (string.IsNullOrWhiteSpace(node.Url))
+        {
+            return Ok(new { alive = false, error = "Не указан URL" });
+        }
+
+        try
+        {
+            using var client = CreateClient(node);
+            var resp = await client.GetAsync($"{node.Url.TrimEnd('/')}/echo");
+            if (resp.IsSuccessStatusCode)
+            {
+                var version = (await resp.Content.ReadAsStringAsync()).Trim();
+                return Ok(new { alive = true, version });
+            }
+
+            return Ok(new { alive = false, error = $"HTTP {(int)resp.StatusCode}" });
+        }
+        catch (Exception ex)
+        {
+            return Ok(new { alive = false, error = ex.Message });
+        }
+    }
+
+    // ---------- Работа с TorrServer ----------
+
+    [HttpGet("Torrents/{serverId}")]
+    public async Task<ActionResult> GetTorrents(string serverId)
+    {
+        var node = FindNode(serverId);
+        if (node == null) return NotFound(new { error = "Сервер не найден" });
+
+        try
+        {
+            using var client = CreateClient(node);
+            var content = new StringContent("{\"action\":\"list\"}", Encoding.UTF8, "application/json");
+            var resp = await client.PostAsync($"{node.Url.TrimEnd('/')}/torrents", content);
+            resp.EnsureSuccessStatusCode();
+
+            var body = (await resp.Content.ReadAsStringAsync()).Trim();
+            var exportedHashes = CollectExportedHashes(GetAllRoots());
+            var list = new List<object>();
+
+            if (!string.IsNullOrEmpty(body) && body != "null")
+            {
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var t in doc.RootElement.EnumerateArray())
+                    {
+                        var hash = GetString(t, "hash").ToLowerInvariant();
+                        var title = GetString(t, "title");
+                        if (string.IsNullOrEmpty(title)) title = hash;
+                        var poster = GetString(t, "poster");
+                        var stat = GetString(t, "stat_string");
+                        var size = t.TryGetProperty("torrent_size", out var sz) && sz.TryGetInt64(out var sVal) ? sVal : 0L;
+                        var files = ExtractTorrentFiles(t);
+
+                        list.Add(new
+                        {
+                            hash,
+                            title,
+                            poster,
+                            stat,
+                            size,
+                            files = files.Select(f => new { id = f.Id, path = f.Path, length = f.Length }).ToList(),
+                            isExported = exportedHashes.TryGetValue(hash, out var paths),
+                            exportedPaths = paths ?? new List<string>()
+                        });
+                    }
+                }
+            }
+
+            return Ok(new { torrents = list });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(502, new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("AddMagnet/{serverId}")]
+    public async Task<ActionResult> AddMagnet(string serverId, [FromBody] AddMagnetRequest req)
+    {
+        var node = FindNode(serverId);
+        if (node == null) return NotFound(new { error = "Сервер не найден" });
+        if (string.IsNullOrWhiteSpace(req.Link)) return BadRequest(new { error = "Укажите magnet-ссылку" });
+
+        try
+        {
+            using var client = CreateClient(node);
+            var payload = JsonSerializer.Serialize(new
+            {
+                action = "add",
+                link = req.Link.Trim(),
+                title = req.Title?.Trim() ?? string.Empty,
+                poster = req.Poster?.Trim() ?? string.Empty,
+                save_to_db = true
+            });
+
+            var resp = await client.PostAsync(
+                $"{node.Url.TrimEnd('/')}/torrents",
+                new StringContent(payload, Encoding.UTF8, "application/json"));
+
+            var body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode)
+            {
+                return StatusCode((int)resp.StatusCode, new { error = $"TorrServer вернул {(int)resp.StatusCode}: {body}" });
+            }
+
+            return Ok(new { success = true });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(502, new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("UploadTorrent/{serverId}")]
+    public async Task<ActionResult> UploadTorrent(string serverId, [FromForm] IFormFile file, [FromForm] string? title, [FromForm] string? poster)
+    {
+        var node = FindNode(serverId);
+        if (node == null) return NotFound(new { error = "Сервер не найден" });
+        if (file == null || file.Length == 0) return BadRequest(new { error = "Файл .torrent пустой" });
+
+        try
+        {
+            using var client = CreateClient(node);
+            using var form = new MultipartFormDataContent();
+            await using var stream = file.OpenReadStream();
+            using var fileContent = new StreamContent(stream);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(file.ContentType) ? "application/x-bittorrent" : file.ContentType);
+
+            form.Add(fileContent, "file", file.FileName);
+            form.Add(new StringContent("true"), "save");
+            if (!string.IsNullOrWhiteSpace(title)) form.Add(new StringContent(title.Trim()), "title");
+            if (!string.IsNullOrWhiteSpace(poster)) form.Add(new StringContent(poster.Trim()), "poster");
+
+            var resp = await client.PostAsync($"{node.Url.TrimEnd('/')}/torrent/upload", form);
+            var body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode)
+            {
+                return StatusCode((int)resp.StatusCode, new { error = $"TorrServer вернул {(int)resp.StatusCode}: {body}" });
+            }
+
+            return Ok(new { success = true });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(502, new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("DeleteTorrent/{serverId}")]
+    public async Task<ActionResult> DeleteTorrent(string serverId, [FromBody] DeleteTorrentRequest req)
+    {
+        var node = FindNode(serverId);
+        if (node == null) return NotFound(new { error = "Сервер не найден" });
+        if (string.IsNullOrWhiteSpace(req.Hash)) return BadRequest(new { error = "Не передан hash" });
+
+        try
+        {
+            using var client = CreateClient(node);
+            var payload = JsonSerializer.Serialize(new { action = "rem", hash = req.Hash.Trim() });
+            var resp = await client.PostAsync(
+                $"{node.Url.TrimEnd('/')}/torrents",
+                new StringContent(payload, Encoding.UTF8, "application/json"));
+
+            if (!resp.IsSuccessStatusCode)
+            {
+                var body = await resp.Content.ReadAsStringAsync();
+                return StatusCode((int)resp.StatusCode, new { error = body });
+            }
+
+            return Ok(new { success = true });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(502, new { error = ex.Message });
+        }
+    }
+
+    // ---------- Предпросмотр и экспорт STRM (без .m3u) ----------
+
+    [HttpPost("PreviewExport")]
+    public ActionResult PreviewExport([FromBody] ExportRequest req)
+    {
+        var node = FindNode(req.ServerId);
+        if (node == null) return NotFound(new { error = "Сервер не найден" });
+
+        var plan = BuildPlanFromRequest(node, req);
+        return Ok(plan);
+    }
+
+    [HttpPost("Export")]
+    public async Task<ActionResult> Export([FromBody] ExportRequest req)
+    {
+        var node = FindNode(req.ServerId);
+        if (node == null) return NotFound(new { error = "Сервер не найден" });
+        if (req.Files == null || req.Files.Count == 0) return BadRequest(new { error = "Не выбрано ни одного файла" });
+
+        try
+        {
+            var plan = BuildPlanFromRequest(node, req);
+            var rootFull = Path.GetFullPath(plan.RootPath);
+            Directory.CreateDirectory(rootFull);
+
+            var baseFull = EnsureInsideRoot(rootFull, plan.FolderName);
+            Directory.CreateDirectory(baseFull);
+
+            var written = 0;
+            foreach (var entry in plan.Entries)
+            {
+                var targetDir = string.IsNullOrEmpty(entry.RelativeDir)
+                    ? baseFull
+                    : EnsureInsideRoot(baseFull, entry.RelativeDir);
+                Directory.CreateDirectory(targetDir);
+
+                var filePath = EnsureInsideRoot(baseFull, entry.RelativePath);
+                if (!req.OverwriteExisting && System.IO.File.Exists(filePath))
+                {
+                    continue;
+                }
+
+                await System.IO.File.WriteAllTextAsync(filePath, entry.StreamUrl + Environment.NewLine, Encoding.UTF8);
+                written++;
+            }
+
+            if (req.Metadata != null && req.SaveNfo)
+            {
+                await SaveNfoAsync(baseFull, plan.Kind, req.Metadata);
+            }
+
+            if (!string.IsNullOrWhiteSpace(req.PosterDataUrl))
+            {
+                await SaveImageFromDataUrlAsync(baseFull, "poster", PosterNames, req.PosterDataUrl);
+            }
+
+            if (!string.IsNullOrWhiteSpace(req.FanartDataUrl))
+            {
+                await SaveImageFromDataUrlAsync(baseFull, "fanart", FanartNames, req.FanartDataUrl);
+            }
+
+            TriggerLibraryScanIfEnabled();
+
+            return Ok(new
+            {
+                success = true,
+                filesCreated = written,
+                targetDir = baseFull,
+                kind = plan.Kind
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Ошибка экспорта STRM");
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    // ---------- Локальная медиатека (сканирование существующих /media/movie и /media/tvshow) ----------
+
+    [HttpGet("LocalLibrary")]
+    public ActionResult GetLocalLibrary()
+    {
+        var roots = GetAllRoots();
+        var items = new List<object>();
+
+        foreach (var (rootPath, kind) in roots)
+        {
+            if (!Directory.Exists(rootPath)) continue;
+
+            var rootFull = Path.GetFullPath(rootPath);
+            string[] dirs;
+            try
+            {
+                dirs = Directory.GetDirectories(rootFull);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Не удалось прочитать каталог {Path}", rootFull);
+                continue;
+            }
+
+            foreach (var dir in dirs.OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+            {
+                string[] strmPaths;
+                try
+                {
+                    strmPaths = Directory.GetFiles(dir, "*.strm", SearchOption.AllDirectories)
+                        .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                        .ToArray();
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (strmPaths.Length == 0) continue;
+
+                var folderName = Path.GetFileName(dir);
+                var hashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var strmFiles = new List<object>();
+
+                foreach (var sp in strmPaths)
+                {
+                    var content = string.Empty;
+                    try
+                    {
+                        content = System.IO.File.ReadAllText(sp).Trim();
+                    }
+                    catch
+                    {
+                        // ignore read error for individual file
+                    }
+
+                    foreach (Match m in LinkHashRx.Matches(content))
+                    {
+                        hashes.Add(m.Groups[1].Value.ToLowerInvariant());
+                    }
+
+                    var rel = Path.GetRelativePath(dir, sp).Replace('\\', '/');
+                    strmFiles.Add(new { relPath = rel, content });
+                }
+
+                var nfoName = kind == "movie" ? "movie.nfo" : "tvshow.nfo";
+                var nfoPath = Path.Combine(dir, nfoName);
+                var meta = ReadNfo(nfoPath, folderName);
+
+                var posterFile = FindExistingImage(dir, PosterNames);
+                var fanartFile = FindExistingImage(dir, FanartNames);
+
+                items.Add(new
+                {
+                    rootPath = rootFull,
+                    kind,
+                    folderName,
+                    fullPath = dir,
+                    strmCount = strmFiles.Count,
+                    strmFiles,
+                    hashes = hashes.ToList(),
+                    hasNfo = System.IO.File.Exists(nfoPath),
+                    metadata = meta,
+                    posterFile,
+                    fanartFile
+                });
+            }
+        }
+
+        return Ok(new { items });
+    }
+
+    [HttpGet("LocalImage")]
+    public ActionResult GetLocalImage([FromQuery] string rootPath, [FromQuery] string folderName, [FromQuery] string fileName)
+    {
+        if (!IsAllowedRoot(rootPath)) return Forbid();
+
+        var full = EnsureInsideRoot(Path.Combine(Path.GetFullPath(rootPath), folderName), fileName);
+        if (!System.IO.File.Exists(full)) return NotFound();
+
+        var ext = Path.GetExtension(full).ToLowerInvariant();
+        var mime = ext switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            _ => "image/jpeg"
+        };
+
+        return PhysicalFile(full, mime);
+    }
+
+    [HttpPost("UpdateLocalItem")]
+    public async Task<ActionResult> UpdateLocalItem([FromBody] UpdateLocalItemRequest req)
+    {
+        if (!IsAllowedRoot(req.RootPath)) return Forbid();
+        if (string.IsNullOrWhiteSpace(req.FolderName)) return BadRequest(new { error = "Не указана папка" });
+
+        try
+        {
+            var baseFull = EnsureInsideRoot(Path.GetFullPath(req.RootPath), req.FolderName);
+            if (!Directory.Exists(baseFull)) return NotFound(new { error = "Папка не найдена" });
+
+            if (req.Metadata != null)
+            {
+                await SaveNfoAsync(baseFull, req.Kind == "tv" ? "tv" : "movie", req.Metadata);
+            }
+
+            if (!string.IsNullOrWhiteSpace(req.PosterDataUrl))
+            {
+                await SaveImageFromDataUrlAsync(baseFull, "poster", PosterNames, req.PosterDataUrl);
+            }
+
+            if (!string.IsNullOrWhiteSpace(req.FanartDataUrl))
+            {
+                await SaveImageFromDataUrlAsync(baseFull, "fanart", FanartNames, req.FanartDataUrl);
+            }
+
+            if (req.StrmFiles != null)
+            {
+                foreach (var sf in req.StrmFiles)
+                {
+                    if (string.IsNullOrWhiteSpace(sf.RelPath) || !sf.RelPath.EndsWith(".strm", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var target = EnsureInsideRoot(baseFull, sf.RelPath);
+                    var parent = Path.GetDirectoryName(target);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    await System.IO.File.WriteAllTextAsync(target, (sf.Content ?? string.Empty).Trim() + Environment.NewLine, Encoding.UTF8);
+                }
+            }
+
+            TriggerLibraryScanIfEnabled();
+            return Ok(new { success = true });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("DeleteLocalItem")]
+    public ActionResult DeleteLocalItem([FromBody] DeleteLocalItemRequest req)
+    {
+        if (!IsAllowedRoot(req.RootPath)) return Forbid();
+        if (string.IsNullOrWhiteSpace(req.FolderName)) return BadRequest(new { error = "Не указана папка" });
+
+        try
+        {
+            var baseFull = EnsureInsideRoot(Path.GetFullPath(req.RootPath), req.FolderName);
+            if (!Directory.Exists(baseFull)) return NotFound(new { error = "Папка не найдена" });
+
+            Directory.Delete(baseFull, recursive: true);
+            TriggerLibraryScanIfEnabled();
+            return Ok(new { success = true });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    // ---------- Вспомогательные методы ----------
+
+    private ExportPlan BuildPlanFromRequest(TorrServerNode node, ExportRequest req)
+    {
+        var config = Plugin.Instance?.Configuration;
+        var moviesRoot = string.IsNullOrWhiteSpace(node.MoviesPath)
+            ? config?.DefaultMoviesPath ?? "/media/movie"
+            : node.MoviesPath;
+        var tvRoot = string.IsNullOrWhiteSpace(node.TvShowsPath)
+            ? config?.DefaultTvShowsPath ?? "/media/tvshow"
+            : node.TvShowsPath;
+
+        var baseStreamUrl = BuildStreamBaseUrl(node);
+        var sources = (req.Files ?? new List<ExportFileDto>())
+            .Select(f => new StrmSourceFile(f.Id, f.Path, f.Length))
+            .ToList();
+
+        return StrmParser.BuildPlan(
+            req.TorrentTitle ?? "Video",
+            req.Hash ?? string.Empty,
+            baseStreamUrl,
+            moviesRoot,
+            tvRoot,
+            req.Kind ?? "auto",
+            req.CustomFolderName,
+            req.ReplaceSpacesWithUnderscore,
+            sources);
+    }
+
+    private TorrServerNode? FindNode(string serverId)
+    {
+        return Plugin.Instance?.Configuration?.Servers.FirstOrDefault(s => s.Id == serverId);
+    }
+
+    private List<(string Path, string Kind)> GetAllRoots()
+    {
+        var config = Plugin.Instance?.Configuration;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<(string, string)>();
+
+        void AddRoot(string? path, string kind)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var full = Path.GetFullPath(path.Trim());
+            if (seen.Add(full))
+            {
+                result.Add((full, kind));
+            }
+        }
+
+        if (config != null)
+        {
+            foreach (var s in config.Servers)
+            {
+                AddRoot(s.MoviesPath, "movie");
+                AddRoot(s.TvShowsPath, "tv");
+            }
+
+            AddRoot(config.DefaultMoviesPath, "movie");
+            AddRoot(config.DefaultTvShowsPath, "tv");
+        }
+
+        return result;
+    }
+
+    private bool IsAllowedRoot(string? rootPath)
+    {
+        if (string.IsNullOrWhiteSpace(rootPath)) return false;
+        var full = Path.GetFullPath(rootPath);
+        return GetAllRoots().Any(r => string.Equals(r.Path, full, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string EnsureInsideRoot(string rootFull, string relativeSegment)
+    {
+        var normalizedRoot = Path.GetFullPath(rootFull).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                             + Path.DirectorySeparatorChar;
+        var combined = Path.GetFullPath(Path.Combine(normalizedRoot, relativeSegment));
+        if (!combined.StartsWith(normalizedRoot, StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException("Недопустимый путь за пределами корневой папки.");
+        }
+
+        return combined;
+    }
+
+    private Dictionary<string, List<string>> CollectExportedHashes(List<(string Path, string Kind)> roots)
+    {
+        var map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (rootPath, _) in roots)
+        {
+            if (!Directory.Exists(rootPath)) continue;
+            IEnumerable<string> strms;
+            try
+            {
+                strms = Directory.EnumerateFiles(rootPath, "*.strm", SearchOption.AllDirectories);
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (var sp in strms)
+            {
+                try
+                {
+                    var text = System.IO.File.ReadAllText(sp);
+                    var dir = Path.GetDirectoryName(sp) ?? rootPath;
+                    foreach (Match m in LinkHashRx.Matches(text))
+                    {
+                        var h = m.Groups[1].Value.ToLowerInvariant();
+                        if (!map.TryGetValue(h, out var list))
+                        {
+                            list = new List<string>();
+                            map[h] = list;
+                        }
+
+                        var rel = Path.GetRelativePath(rootPath, dir).Split(Path.DirectorySeparatorChar)[0];
+                        if (!list.Contains(rel)) list.Add(rel);
+                    }
+                }
+                catch
+                {
+                    // skip unreadable file
+                }
+            }
+        }
+
+        return map;
+    }
+
+    private static List<StrmSourceFile> ExtractTorrentFiles(JsonElement torrent)
+    {
+        var files = new List<StrmSourceFile>();
+
+        if (torrent.TryGetProperty("data", out var dataProp) && dataProp.ValueKind == JsonValueKind.String)
+        {
+            var dataStr = dataProp.GetString();
+            if (!string.IsNullOrWhiteSpace(dataStr))
+            {
+                try
+                {
+                    using var dataDoc = JsonDocument.Parse(dataStr);
+                    if (dataDoc.RootElement.TryGetProperty("TorrServer", out var ts) &&
+                        ts.TryGetProperty("Files", out var arr) &&
+                        arr.ValueKind == JsonValueKind.Array)
+                    {
+                        ReadFilesArray(arr, files);
+                    }
+                }
+                catch
+                {
+                    // fallback to file_stats below
+                }
+            }
+        }
+
+        if (files.Count == 0 && torrent.TryGetProperty("file_stats", out var stats) && stats.ValueKind == JsonValueKind.Array)
+        {
+            ReadFilesArray(stats, files);
+        }
+
+        return files;
+    }
+
+    private static void ReadFilesArray(JsonElement arr, List<StrmSourceFile> target)
+    {
+        foreach (var f in arr.EnumerateArray())
+        {
+            var path = GetString(f, "path");
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            if (!StrmParser.VideoExtensions.Contains(ext)) continue;
+
+            var id = f.TryGetProperty("id", out var idProp) && idProp.TryGetInt32(out var idVal) ? idVal : 0;
+            var len = f.TryGetProperty("length", out var lenProp) && lenProp.TryGetInt64(out var lenVal) ? lenVal : 0L;
+            target.Add(new StrmSourceFile(id, path, len));
+        }
+    }
+
+    private static NfoMetadataDto ReadNfo(string nfoPath, string fallbackTitle)
+    {
+        var dto = new NfoMetadataDto { Title = fallbackTitle };
+        if (!System.IO.File.Exists(nfoPath)) return dto;
+
+        try
+        {
+            var doc = XDocument.Load(nfoPath);
+            var root = doc.Root;
+            if (root == null) return dto;
+
+            dto.Title = root.Element("title")?.Value ?? fallbackTitle;
+            dto.OriginalTitle = root.Element("originaltitle")?.Value ?? string.Empty;
+            dto.Year = root.Element("year")?.Value ?? string.Empty;
+            dto.Plot = root.Element("plot")?.Value ?? string.Empty;
+            dto.Rating = root.Element("rating")?.Value ?? string.Empty;
+            dto.Genres = string.Join(", ", root.Elements("genre").Select(g => g.Value.Trim()).Where(v => !string.IsNullOrEmpty(v)));
+        }
+        catch
+        {
+            // return defaults on malformed nfo
+        }
+
+        return dto;
+    }
+
+    private static async Task SaveNfoAsync(string folderFull, string kind, NfoMetadataDto meta)
+    {
+        var isMovie = kind == "movie";
+        var rootTag = isMovie ? "movie" : "tvshow";
+        var fileName = isMovie ? "movie.nfo" : "tvshow.nfo";
+
+        var root = new XElement(rootTag);
+        if (!string.IsNullOrWhiteSpace(meta.Title)) root.Add(new XElement("title", meta.Title.Trim()));
+        if (!string.IsNullOrWhiteSpace(meta.OriginalTitle)) root.Add(new XElement("originaltitle", meta.OriginalTitle.Trim()));
+        if (!string.IsNullOrWhiteSpace(meta.Year)) root.Add(new XElement("year", meta.Year.Trim()));
+        if (!string.IsNullOrWhiteSpace(meta.Rating)) root.Add(new XElement("rating", meta.Rating.Trim()));
+        if (!string.IsNullOrWhiteSpace(meta.Plot)) root.Add(new XElement("plot", meta.Plot.Trim()));
+
+        if (!string.IsNullOrWhiteSpace(meta.Genres))
+        {
+            foreach (var g in meta.Genres.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                root.Add(new XElement("genre", g));
+            }
+        }
+
+        var doc = new XDocument(new XDeclaration("1.0", "utf-8", "yes"), root);
+        await System.IO.File.WriteAllTextAsync(Path.Combine(folderFull, fileName), doc.ToString(), Encoding.UTF8);
+    }
+
+    private static string? FindExistingImage(string dir, string[] candidates)
+    {
+        foreach (var name in candidates)
+        {
+            if (System.IO.File.Exists(Path.Combine(dir, name))) return name;
+        }
+
+        return null;
+    }
+
+    private static async Task SaveImageFromDataUrlAsync(string folderFull, string baseName, string[] oldCandidates, string dataUrl)
+    {
+        var commaIdx = dataUrl.IndexOf(',');
+        if (commaIdx <= 0 || !dataUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
+
+        var header = dataUrl.Substring(5, commaIdx - 5);
+        var mime = header.Split(';')[0];
+        if (!MimeToExt.TryGetValue(mime, out var ext)) return;
+
+        var bytes = Convert.FromBase64String(dataUrl[(commaIdx + 1)..]);
+
+        foreach (var old in oldCandidates)
+        {
+            var oldPath = Path.Combine(folderFull, old);
+            if (System.IO.File.Exists(oldPath) && old.StartsWith(baseName + ".", StringComparison.OrdinalIgnoreCase))
+            {
+                System.IO.File.Delete(oldPath);
+            }
+        }
+
+        await System.IO.File.WriteAllBytesAsync(Path.Combine(folderFull, baseName + ext), bytes);
+    }
+
+    private HttpClient CreateClient(TorrServerNode node)
+    {
+        var client = _httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(20);
+
+        if (!string.IsNullOrWhiteSpace(node.Username))
+        {
+            var raw = $"{node.Username}:{node.Password ?? string.Empty}";
+            var creds = Convert.ToBase64String(Encoding.UTF8.GetBytes(raw));
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", creds);
+        }
+
+        return client;
+    }
+
+    private static string BuildStreamBaseUrl(TorrServerNode node)
+    {
+        var uri = new UriBuilder(node.Url.TrimEnd('/'));
+        if (node.EmbedAuthInStrm && !string.IsNullOrWhiteSpace(node.Username))
+        {
+            uri.UserName = Uri.EscapeDataString(node.Username);
+            uri.Password = Uri.EscapeDataString(node.Password ?? string.Empty);
+        }
+
+        return uri.Uri.AbsoluteUri.TrimEnd('/');
+    }
+
+    private void TriggerLibraryScanIfEnabled()
+    {
+        if (Plugin.Instance?.Configuration?.AutoScanLibrary != true) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _libraryManager.ValidateMediaLibrary(new Progress<double>(), CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Ошибка запуска сканирования медиатеки");
+            }
+        });
+    }
+
+    private static string GetString(JsonElement el, string prop)
+    {
+        return el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty;
+    }
+}
+
+public class AddMagnetRequest
+{
+    public string Link { get; set; } = string.Empty;
+    public string? Title { get; set; }
+    public string? Poster { get; set; }
+}
+
+public class DeleteTorrentRequest
+{
+    public string Hash { get; set; } = string.Empty;
+}
+
+public class ExportFileDto
+{
+    public int Id { get; set; }
+    public string Path { get; set; } = string.Empty;
+    public long Length { get; set; }
+}
+
+public class NfoMetadataDto
+{
+    public string Title { get; set; } = string.Empty;
+    public string OriginalTitle { get; set; } = string.Empty;
+    public string Year { get; set; } = string.Empty;
+    public string Rating { get; set; } = string.Empty;
+    public string Genres { get; set; } = string.Empty;
+    public string Plot { get; set; } = string.Empty;
+}
+
+public class ExportRequest
+{
+    public string ServerId { get; set; } = string.Empty;
+    public string TorrentTitle { get; set; } = string.Empty;
+    public string Hash { get; set; } = string.Empty;
+    public string Kind { get; set; } = "auto";
+    public string? CustomFolderName { get; set; }
+    public bool ReplaceSpacesWithUnderscore { get; set; } = true;
+    public bool OverwriteExisting { get; set; } = true;
+    public bool SaveNfo { get; set; } = true;
+    public string? PosterDataUrl { get; set; }
+    public string? FanartDataUrl { get; set; }
+    public NfoMetadataDto? Metadata { get; set; }
+    public List<ExportFileDto> Files { get; set; } = new();
+}
+
+public class StrmEditDto
+{
+    public string RelPath { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+}
+
+public class UpdateLocalItemRequest
+{
+    public string RootPath { get; set; } = string.Empty;
+    public string Kind { get; set; } = "movie";
+    public string FolderName { get; set; } = string.Empty;
+    public NfoMetadataDto? Metadata { get; set; }
+    public string? PosterDataUrl { get; set; }
+    public string? FanartDataUrl { get; set; }
+    public List<StrmEditDto>? StrmFiles { get; set; }
+}
+
+public class DeleteLocalItemRequest
+{
+    public string RootPath { get; set; } = string.Empty;
+    public string FolderName { get; set; } = string.Empty;
+}
