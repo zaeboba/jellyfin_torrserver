@@ -9,11 +9,11 @@
     "versions": [
       {
         "version": "1.0.0.0",
-        "changelog": "Первый релиз: мультисерверность TorrServer, экспорт .strm, редактор локальных метаданных и интерфейс на ES-модулях.",
+        "changelog": "UI в стиле Aurelia, двуязычный интерфейс EN/RU, live-обновление после добавления magnet/.torrent, улучшенный парсер сезонов и серий (Season XX/Show - SXXEYY.strm), переименование .strm в редакторе медиатеки и вкладка Letterboxd Picks.",
         "targetAbi": "10.10.0.0",
         "sourceUrl": "https://github.com/zaeboba/jellyfin_torrserver/releases/download/release/Jellyfin.Plugin.TorrServer_1.0.0.0.zip",
-        "checksum": "beebeb99fddeba9d43f955e3da06d962",
-        "timestamp": "2026-12-24T16:00:00Z"
+        "checksum": "567c20fca95bb989617ea7efd92bb08c",
+        "timestamp": "2026-12-24T21:30:00Z"
       }
     ]
   }
