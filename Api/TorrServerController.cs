@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -286,6 +287,7 @@ public class TorrServerController : ControllerBase
 
             var baseFull = EnsureInsideRoot(rootFull, plan.FolderName);
             Directory.CreateDirectory(baseFull);
+            ApplyPermissions(baseFull, isDirectory: true);
 
             var customPathMap = (req.Files ?? new List<ExportFileDto>())
                 .Where(f => !string.IsNullOrWhiteSpace(f.CustomRelativePath))
@@ -307,7 +309,10 @@ public class TorrServerController : ControllerBase
 
                 var filePath = EnsureInsideRoot(baseFull, relPath);
                 var targetDir = Path.GetDirectoryName(filePath);
-                if (!string.IsNullOrEmpty(targetDir)) Directory.CreateDirectory(targetDir);
+                if (!string.IsNullOrEmpty(targetDir))
+                {
+                    EnsureDirectoryWithPermissions(baseFull, targetDir);
+                }
 
                 if (!req.OverwriteExisting && System.IO.File.Exists(filePath))
                 {
@@ -315,22 +320,26 @@ public class TorrServerController : ControllerBase
                 }
 
                 await System.IO.File.WriteAllTextAsync(filePath, entry.StreamUrl + Environment.NewLine, Encoding.UTF8);
+                ApplyPermissions(filePath, isDirectory: false);
                 written++;
             }
 
             if (req.Metadata != null && req.SaveNfo)
             {
-                await SaveNfoAsync(baseFull, plan.Kind, req.Metadata);
+                var nfoPath = await SaveNfoAsync(baseFull, plan.Kind, req.Metadata);
+                ApplyPermissions(nfoPath, isDirectory: false);
             }
 
             if (!string.IsNullOrWhiteSpace(req.PosterDataUrl))
             {
-                await SaveImageFromDataUrlAsync(baseFull, "poster", PosterNames, req.PosterDataUrl);
+                var imgPath = await SaveImageFromDataUrlAsync(baseFull, "poster", PosterNames, req.PosterDataUrl);
+                if (imgPath != null) ApplyPermissions(imgPath, isDirectory: false);
             }
 
             if (!string.IsNullOrWhiteSpace(req.FanartDataUrl))
             {
-                await SaveImageFromDataUrlAsync(baseFull, "fanart", FanartNames, req.FanartDataUrl);
+                var imgPath = await SaveImageFromDataUrlAsync(baseFull, "fanart", FanartNames, req.FanartDataUrl);
+                if (imgPath != null) ApplyPermissions(imgPath, isDirectory: false);
             }
 
             TriggerLibraryScanIfEnabled();
@@ -474,17 +483,20 @@ public class TorrServerController : ControllerBase
 
             if (req.Metadata != null)
             {
-                await SaveNfoAsync(baseFull, req.Kind == "tv" ? "tv" : "movie", req.Metadata);
+                var nfoPath = await SaveNfoAsync(baseFull, req.Kind == "tv" ? "tv" : "movie", req.Metadata);
+                ApplyPermissions(nfoPath, isDirectory: false);
             }
 
             if (!string.IsNullOrWhiteSpace(req.PosterDataUrl))
             {
-                await SaveImageFromDataUrlAsync(baseFull, "poster", PosterNames, req.PosterDataUrl);
+                var imgPath = await SaveImageFromDataUrlAsync(baseFull, "poster", PosterNames, req.PosterDataUrl);
+                if (imgPath != null) ApplyPermissions(imgPath, isDirectory: false);
             }
 
             if (!string.IsNullOrWhiteSpace(req.FanartDataUrl))
             {
-                await SaveImageFromDataUrlAsync(baseFull, "fanart", FanartNames, req.FanartDataUrl);
+                var imgPath = await SaveImageFromDataUrlAsync(baseFull, "fanart", FanartNames, req.FanartDataUrl);
+                if (imgPath != null) ApplyPermissions(imgPath, isDirectory: false);
             }
 
             if (req.StrmFiles != null)
@@ -509,9 +521,13 @@ public class TorrServerController : ControllerBase
 
                     var newTarget = EnsureInsideRoot(baseFull, rawNew);
                     var newParent = Path.GetDirectoryName(newTarget);
-                    if (!string.IsNullOrEmpty(newParent)) Directory.CreateDirectory(newParent);
+                    if (!string.IsNullOrEmpty(newParent))
+                    {
+                        EnsureDirectoryWithPermissions(baseFull, newParent);
+                    }
 
                     await System.IO.File.WriteAllTextAsync(newTarget, (sf.Content ?? string.Empty).Trim() + Environment.NewLine, Encoding.UTF8);
+                    ApplyPermissions(newTarget, isDirectory: false);
 
                     if (!string.Equals(oldTarget, newTarget, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(oldTarget))
                     {
@@ -873,7 +889,7 @@ public class TorrServerController : ControllerBase
         return dto;
     }
 
-    private static async Task SaveNfoAsync(string folderFull, string kind, NfoMetadataDto meta)
+    private static async Task<string> SaveNfoAsync(string folderFull, string kind, NfoMetadataDto meta)
     {
         var isMovie = kind == "movie";
         var rootTag = isMovie ? "movie" : "tvshow";
@@ -895,7 +911,9 @@ public class TorrServerController : ControllerBase
         }
 
         var doc = new XDocument(new XDeclaration("1.0", "utf-8", "yes"), root);
-        await System.IO.File.WriteAllTextAsync(Path.Combine(folderFull, fileName), doc.ToString(), Encoding.UTF8);
+        var fullPath = Path.Combine(folderFull, fileName);
+        await System.IO.File.WriteAllTextAsync(fullPath, doc.ToString(), Encoding.UTF8);
+        return fullPath;
     }
 
     private static string? FindExistingImage(string dir, string[] candidates)
@@ -908,14 +926,14 @@ public class TorrServerController : ControllerBase
         return null;
     }
 
-    private static async Task SaveImageFromDataUrlAsync(string folderFull, string baseName, string[] oldCandidates, string dataUrl)
+    private static async Task<string?> SaveImageFromDataUrlAsync(string folderFull, string baseName, string[] oldCandidates, string dataUrl)
     {
         var commaIdx = dataUrl.IndexOf(',');
-        if (commaIdx <= 0 || !dataUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
+        if (commaIdx <= 0 || !dataUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return null;
 
         var header = dataUrl.Substring(5, commaIdx - 5);
         var mime = header.Split(';')[0];
-        if (!MimeToExt.TryGetValue(mime, out var ext)) return;
+        if (!MimeToExt.TryGetValue(mime, out var ext)) return null;
 
         var bytes = Convert.FromBase64String(dataUrl[(commaIdx + 1)..]);
 
@@ -928,7 +946,71 @@ public class TorrServerController : ControllerBase
             }
         }
 
-        await System.IO.File.WriteAllBytesAsync(Path.Combine(folderFull, baseName + ext), bytes);
+        var fullPath = Path.Combine(folderFull, baseName + ext);
+        await System.IO.File.WriteAllBytesAsync(fullPath, bytes);
+        return fullPath;
+    }
+
+    [DllImport("libc", EntryPoint = "chown", SetLastError = true)]
+    private static extern int UnixChown(string pathname, uint owner, uint group);
+
+    private void EnsureDirectoryWithPermissions(string baseFull, string targetDir)
+    {
+        var normBase = Path.GetFullPath(baseFull).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normTarget = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        Directory.CreateDirectory(normTarget);
+
+        var cur = normTarget;
+        while (!string.IsNullOrEmpty(cur) && cur.Length >= normBase.Length)
+        {
+            ApplyPermissions(cur, isDirectory: true);
+            if (string.Equals(cur, normBase, StringComparison.OrdinalIgnoreCase)) break;
+            cur = Path.GetDirectoryName(cur);
+        }
+    }
+
+    private void ApplyPermissions(string fullPath, bool isDirectory)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var cfg = Plugin.Instance?.Configuration;
+        if (cfg == null) return;
+
+        try
+        {
+            if (cfg.MakeGroupWritable)
+            {
+                var mode = isDirectory
+                    ? (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                       | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                       | UnixFileMode.OtherRead | UnixFileMode.OtherExecute)
+                    : (UnixFileMode.UserRead | UnixFileMode.UserWrite
+                       | UnixFileMode.GroupRead | UnixFileMode.GroupWrite
+                       | UnixFileMode.OtherRead);
+                System.IO.File.SetUnixFileMode(fullPath, mode);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not set Unix permissions on {Path}", fullPath);
+        }
+
+        try
+        {
+            var hasUid = uint.TryParse(cfg.FileOwnerUid?.Trim(), out var uid);
+            var hasGid = uint.TryParse(cfg.FileOwnerGid?.Trim(), out var gid);
+            if (hasUid || hasGid)
+            {
+                var rc = UnixChown(fullPath, hasUid ? uid : uint.MaxValue, hasGid ? gid : uint.MaxValue);
+                if (rc != 0)
+                {
+                    _logger.LogDebug("chown({Path}) returned {Code} (errno {Errno})", fullPath, rc, Marshal.GetLastWin32Error());
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not chown {Path}", fullPath);
+        }
     }
 
     private HttpClient CreateClient(TorrServerNode node)

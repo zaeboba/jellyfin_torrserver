@@ -22,4 +22,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public string DefaultMoviesPath { get; set; } = "/media/movie";
     public string DefaultTvShowsPath { get; set; } = "/media/tvshow";
     public string LetterboxdUsername { get; set; } = "official";
+    public bool MakeGroupWritable { get; set; } = true;
+    public string FileOwnerUid { get; set; } = string.Empty;
+    public string FileOwnerGid { get; set; } = string.Empty;
 }

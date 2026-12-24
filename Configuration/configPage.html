@@ -781,7 +781,7 @@
                             <div class="ts-eyebrow" data-i18n="eyebrow">Jellyfin Plugin · TorrServer Collection</div>
                             <h2>
                                 TorrServer Sync
-                                <span style="font-family:var(--ts-sans);font-size:11px;font-weight:700;color:var(--ts-accent);letter-spacing:0.06em;">v3.2</span>
+                                <span style="font-family:var(--ts-sans);font-size:11px;font-weight:700;color:var(--ts-accent);letter-spacing:0.06em;">v3.3</span>
                                 <span id="tsJsState" class="ts-badge ts-badge-dead">JS: OFF</span>
                             </h2>
                             <small data-i18n="subtitle">Manage remote torrents, export clean Jellyfin .strm libraries, and browse Letterboxd picks</small>
@@ -907,6 +907,22 @@
                                 <input type="text" id="tsDefTv" class="ts-input" placeholder="/mediaroot/media/shows" />
                             </div>
                         </div>
+                        <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--ts-line);">
+                            <label style="display:flex; align-items:center; gap:9px; font-size:13px; margin-bottom:12px; color:var(--ts-cream-soft); cursor:pointer;">
+                                <input type="checkbox" id="tsGroupWritable" />
+                                <span data-i18n="lbl_group_writable">Make exported folders/files group-writable (0775 / 0664)</span>
+                            </label>
+                            <div class="ts-form-grid">
+                                <div class="ts-field">
+                                    <label data-i18n="lbl_owner_uid">Owner UID (optional, e.g. 1000)</label>
+                                    <input type="text" id="tsOwnerUid" class="ts-input" placeholder="1000" />
+                                </div>
+                                <div class="ts-field">
+                                    <label data-i18n="lbl_owner_gid">Owner GID (optional, e.g. 100)</label>
+                                    <input type="text" id="tsOwnerGid" class="ts-input" placeholder="100" />
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <div id="tsServersList"></div>
                 </div>
@@ -917,7 +933,7 @@
     <div id="tsModalHost" class="ts-hidden"></div>
     <div id="tsToast" class="ts-toast ts-hidden"></div>
 
-    <script type="module" crossorigin src="../TorrServerSync/assets/app.js?v=3.2"></script>
+    <script type="module" crossorigin src="../TorrServerSync/assets/app.js?v=3.3"></script>
 </div>
 </body>
 </html>

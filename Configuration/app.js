@@ -39,6 +39,9 @@ const I18N = {
         lbl_autoscan: "Automatically scan Jellyfin library after export or edit",
         lbl_def_movies: "Default movies folder",
         lbl_def_tv: "Default TV shows folder",
+        lbl_group_writable: "Make exported folders/files group-writable (0775 / 0664)",
+        lbl_owner_uid: "Owner UID (optional, e.g. 1000)",
+        lbl_owner_gid: "Owner GID (optional, e.g. 100)",
         no_servers_opt: "No servers (add one in Settings)",
         no_servers_empty: "Open “Servers & Settings”, add your TorrServer node, and click “Save settings”.",
         loading_torrents: "Loading torrents from {name}…",
@@ -177,6 +180,9 @@ const I18N = {
         lbl_autoscan: "Автоматически сканировать медиатеку Jellyfin после экспорта/редактирования",
         lbl_def_movies: "Папка фильмов по умолчанию",
         lbl_def_tv: "Папка сериалов по умолчанию",
+        lbl_group_writable: "Выставлять права записи для группы (0775 / 0664)",
+        lbl_owner_uid: "Владелец UID (необязательно, напр. 1000)",
+        lbl_owner_gid: "Владелец GID (необязательно, напр. 100)",
         no_servers_opt: "Нет серверов (добавьте в настройках)",
         no_servers_empty: "Откройте «Серверы и настройки», добавьте TorrServer и нажмите «Сохранить настройки».",
         loading_torrents: "Загрузка раздач с {name}…",
@@ -295,7 +301,10 @@ const state = {
         AutoScanLibrary: true,
         DefaultMoviesPath: "/mediaroot/media/movies",
         DefaultTvShowsPath: "/mediaroot/media/shows",
-        LetterboxdUsername: "official"
+        LetterboxdUsername: "official",
+        MakeGroupWritable: true,
+        FileOwnerUid: "",
+        FileOwnerGid: ""
     },
     activeServerId: null,
     activeTab: "torrents",
@@ -451,7 +460,10 @@ function normalizeConfig(cfg) {
         AutoScanLibrary: src.AutoScanLibrary ?? src.autoScanLibrary ?? true,
         DefaultMoviesPath: src.DefaultMoviesPath ?? src.defaultMoviesPath ?? "/mediaroot/media/movies",
         DefaultTvShowsPath: src.DefaultTvShowsPath ?? src.defaultTvShowsPath ?? "/mediaroot/media/shows",
-        LetterboxdUsername: src.LetterboxdUsername ?? src.letterboxdUsername ?? "official"
+        LetterboxdUsername: src.LetterboxdUsername ?? src.letterboxdUsername ?? "official",
+        MakeGroupWritable: src.MakeGroupWritable ?? src.makeGroupWritable ?? true,
+        FileOwnerUid: src.FileOwnerUid ?? src.fileOwnerUid ?? "",
+        FileOwnerGid: src.FileOwnerGid ?? src.fileOwnerGid ?? ""
     };
 }
 
@@ -1406,6 +1418,12 @@ function renderSettings() {
     page.querySelector("#tsAutoScan").checked = !!state.config.AutoScanLibrary;
     page.querySelector("#tsDefMovies").value = state.config.DefaultMoviesPath || "/mediaroot/media/movies";
     page.querySelector("#tsDefTv").value = state.config.DefaultTvShowsPath || "/mediaroot/media/shows";
+    const gwEl = page.querySelector("#tsGroupWritable");
+    if (gwEl) gwEl.checked = state.config.MakeGroupWritable !== false;
+    const uidEl = page.querySelector("#tsOwnerUid");
+    if (uidEl) uidEl.value = state.config.FileOwnerUid || "";
+    const gidEl = page.querySelector("#tsOwnerGid");
+    if (gidEl) gidEl.value = state.config.FileOwnerGid || "";
 
     const list = page.querySelector("#tsServersList");
     list.innerHTML = "";
@@ -1626,6 +1644,9 @@ function bindStaticEvents(page) {
         state.config.AutoScanLibrary = page.querySelector("#tsAutoScan").checked;
         state.config.DefaultMoviesPath = page.querySelector("#tsDefMovies").value.trim() || "/mediaroot/media/movies";
         state.config.DefaultTvShowsPath = page.querySelector("#tsDefTv").value.trim() || "/mediaroot/media/shows";
+        state.config.MakeGroupWritable = page.querySelector("#tsGroupWritable")?.checked !== false;
+        state.config.FileOwnerUid = (page.querySelector("#tsOwnerUid")?.value || "").trim();
+        state.config.FileOwnerGid = (page.querySelector("#tsOwnerGid")?.value || "").trim();
         try {
             await savePluginConfig(state.config);
             setBanner("");
