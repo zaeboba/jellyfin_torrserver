@@ -12,8 +12,8 @@
         "changelog": "Исправлен возврат полей NFO в модалке редактирования (camelCase/PascalCase), сохранение года в скобках в имени папки (например, Mouse (2021)), добавлена лента популярных фильмов с прямыми ссылками на Letterboxd, права 0775/0664 и опциональный chown, редактируемый предпросмотр экспорта.",
         "targetAbi": "10.10.0.0",
         "sourceUrl": "https://github.com/zaeboba/jellyfin_torrserver/releases/download/release/Jellyfin.Plugin.TorrServer_1.0.1.0.zip",
-        "checksum": "",
-        "timestamp": "2026-12-25T13:30:00Z"
+        "checksum": "7ff868fc5ee3178d4f12829b70781b94",
+        "timestamp": "2026-12-25T13:34:46Z"
       },
       {
         "version": "1.0.0.0",
