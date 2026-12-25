@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.0.1.0",
+        "changelog": "Исправлен возврат полей NFO в модалке редактирования (camelCase/PascalCase), сохранение года в скобках в имени папки (например, Mouse (2021)), добавлена лента популярных фильмов с прямыми ссылками на Letterboxd, права 0775/0664 и опциональный chown, редактируемый предпросмотр экспорта.",
+        "targetAbi": "10.10.0.0",
+        "sourceUrl": "https://github.com/zaeboba/jellyfin_torrserver/releases/download/release/Jellyfin.Plugin.TorrServer_1.0.1.0.zip",
+        "checksum": "",
+        "timestamp": "2026-12-25T13:30:00Z"
+      },
+      {
         "version": "1.0.0.0",
         "changelog": "UI в стиле Aurelia, двуязычный интерфейс EN/RU, live-обновление после добавления magnet/.torrent, улучшенный парсер сезонов и серий (Season XX/Show - SXXEYY.strm), переименование .strm в редакторе медиатеки и вкладка Letterboxd Picks.",
         "targetAbi": "10.10.0.0",

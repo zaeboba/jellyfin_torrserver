@@ -139,6 +139,8 @@ const I18N = {
         lb_meta: "{title} · {n} film(s)",
         lb_err: "Failed to load Letterboxd feed: {msg}",
         lb_open: "Letterboxd",
+        lb_popular: "Popular",
+        lb_open_week: "Popular this week ↗",
         lb_copy: "Copy title",
         lb_search_hint: "Use copy to quickly search magnets/torrents for this title",
         err_apiclient: "ApiClient unavailable — refresh with Ctrl+Shift+R."
@@ -280,6 +282,8 @@ const I18N = {
         lb_meta: "{title} · фильмов: {n}",
         lb_err: "Ошибка загрузки Letterboxd: {msg}",
         lb_open: "Letterboxd",
+        lb_popular: "Популярное",
+        lb_open_week: "Топ недели ↗",
         lb_copy: "Копировать",
         lb_search_hint: "Скопируйте название для быстрого поиска раздачи",
         err_apiclient: "ApiClient недоступен — обновите страницу (Ctrl+Shift+R)."
@@ -312,7 +316,7 @@ const state = {
     localItems: [],
     lbItems: [],
     lbChannelTitle: "",
-    lbUser: "official",
+    lbUser: "popular",
     blobUrls: [],
     loadingConfig: false,
     lastLoadAt: 0,
@@ -798,6 +802,38 @@ function renderTorrents() {
 
 /* ---------- Local STRM Library ---------- */
 
+function normalizeMeta(m) {
+    const src = m || {};
+    return {
+        title: src.title ?? src.Title ?? "",
+        originalTitle: src.originalTitle ?? src.OriginalTitle ?? "",
+        year: src.year ?? src.Year ?? "",
+        rating: src.rating ?? src.Rating ?? "",
+        genres: src.genres ?? src.Genres ?? "",
+        plot: src.plot ?? src.Plot ?? ""
+    };
+}
+
+function normalizeLocalItem(it) {
+    const src = it || {};
+    return {
+        rootPath: src.rootPath ?? src.RootPath ?? "",
+        kind: src.kind ?? src.Kind ?? "movie",
+        folderName: src.folderName ?? src.FolderName ?? "",
+        fullPath: src.fullPath ?? src.FullPath ?? "",
+        strmCount: src.strmCount ?? src.StrmCount ?? 0,
+        strmFiles: (src.strmFiles ?? src.StrmFiles ?? []).map(f => ({
+            relPath: f.relPath ?? f.RelPath ?? "",
+            content: f.content ?? f.Content ?? ""
+        })),
+        hashes: src.hashes ?? src.Hashes ?? [],
+        hasNfo: !!(src.hasNfo ?? src.HasNfo),
+        metadata: normalizeMeta(src.metadata ?? src.Metadata),
+        posterFile: src.posterFile ?? src.PosterFile ?? "",
+        fanartFile: src.fanartFile ?? src.FanartFile ?? ""
+    };
+}
+
 async function loadLocalLibrary() {
     const page = getPage();
     if (!page) return;
@@ -806,7 +842,8 @@ async function loadLocalLibrary() {
     grid.innerHTML = `<div class="ts-empty">${esc(t("scanning_disk"))}</div>`;
     try {
         const res = await apiFetch("LocalLibrary");
-        state.localItems = (res && res.items) || [];
+        const raw = (res && (res.items || res.Items)) || [];
+        state.localItems = raw.map(normalizeLocalItem);
         renderLocalLibrary();
     } catch (e) {
         grid.innerHTML = `<div class="ts-empty">${esc(t("scan_err", { msg: e.message }))}</div>`;
@@ -869,21 +906,25 @@ async function loadLetterboxd(forceRefresh = false) {
     const page = getPage();
     if (!page) return;
     const input = page.querySelector("#tsLbUsername");
-    const user = (input?.value || state.lbUser || "official").trim().replace(/^@/, "") || "official";
+    const rawVal = (input?.value || state.lbUser || "popular").trim().replace(/^@/, "") || "popular";
+    const user = rawVal.toLowerCase() === "official" ? "popular" : rawVal;
     state.lbUser = user;
+    if (input) input.value = user;
     const grid = page.querySelector("#tsLbGrid");
     const meta = page.querySelector("#tsLbMeta");
 
     page.querySelectorAll("#tsLbPresets .ts-chip").forEach(ch => {
-        ch.classList.toggle("active", ch.dataset.lbUser.toLowerCase() === user.toLowerCase());
+        ch.classList.toggle("active", (ch.dataset.lbUser || "").toLowerCase() === user.toLowerCase());
     });
 
     grid.innerHTML = `<div class="ts-empty">${esc(t("lb_loading", { user }))}</div>`;
     if (meta) meta.textContent = "";
 
     try {
-        const qs = new URLSearchParams({ username: user, refresh: forceRefresh ? "true" : "false" }).toString();
-        const res = await apiFetch("Letterboxd?" + qs);
+        const endpoint = user.toLowerCase() === "popular"
+            ? `PopularMovies?refresh=${forceRefresh ? "true" : "false"}`
+            : `Letterboxd?${new URLSearchParams({ username: user, refresh: forceRefresh ? "true" : "false" }).toString()}`;
+        const res = await apiFetch(endpoint);
         state.lbItems = (res && res.items) || [];
         state.lbChannelTitle = (res && res.channelTitle) || `@${user}`;
         renderLetterboxd();
@@ -1279,7 +1320,7 @@ function openEditLocalModal(item) {
     const host = page.querySelector("#tsModalHost");
     host.classList.remove("ts-hidden");
 
-    const meta = item.metadata || {};
+    const meta = normalizeMeta(item.metadata);
     const strmEditors = (item.strmFiles || []).map(f => `
         <div class="ts-strm-edit-row" data-old-rel="${esc(f.relPath)}">
             <input type="text" class="ts-input ts-edit-strm-path" value="${esc(f.relPath)}" />
@@ -1674,7 +1715,8 @@ async function loadConfig(force) {
     try {
         const cfg = await fetchPluginConfig();
         state.config = normalizeConfig(cfg);
-        state.lbUser = state.config.LetterboxdUsername || "official";
+        state.lbUser = state.config.LetterboxdUsername || "popular";
+        if (state.lbUser.toLowerCase() === "official") state.lbUser = "popular";
         const lbInput = getPage()?.querySelector("#tsLbUsername");
         if (lbInput) lbInput.value = state.lbUser;
         setBanner("");

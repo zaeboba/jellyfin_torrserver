@@ -41,7 +41,7 @@
 
 ### 2. Ручная установка из готового релиза
 
-1. Скачайте архив `Jellyfin.Plugin.TorrServer_1.0.0.0.zip` со страницы [Releases](https://github.com/zaeboba/jellyfin_torrserver/releases).
+1. Скачайте архив `Jellyfin.Plugin.TorrServer_1.0.1.0.zip` со страницы [Releases](https://github.com/zaeboba/jellyfin_torrserver/releases).
 2. Распакуйте `Jellyfin.Plugin.TorrServer.dll` в папку плагинов Jellyfin (например, `<jellyfin-config>/plugins/TorrServerSync/`).
 3. Перезапустите Jellyfin.
 

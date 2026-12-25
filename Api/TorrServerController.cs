@@ -269,7 +269,25 @@ public class TorrServerController : ControllerBase
         if (node == null) return NotFound(new { error = "Сервер не найден" });
 
         var plan = BuildPlanFromRequest(node, req);
-        return Ok(plan);
+        return Ok(new
+        {
+            kind = plan.Kind,
+            rootPath = plan.RootPath,
+            folderName = plan.FolderName,
+            baseDir = plan.BaseDir,
+            entries = plan.Entries.Select(e => new
+            {
+                fileId = e.FileId,
+                sourcePath = e.SourcePath,
+                displayTitle = e.DisplayTitle,
+                season = e.Season,
+                episode = e.Episode,
+                relativeDir = e.RelativeDir,
+                fileName = e.FileName,
+                relativePath = e.RelativePath,
+                streamUrl = e.StreamUrl
+            }).ToList()
+        });
     }
 
     [HttpPost("Export")]
@@ -441,7 +459,15 @@ public class TorrServerController : ControllerBase
                     strmFiles,
                     hashes = hashes.ToList(),
                     hasNfo = System.IO.File.Exists(nfoPath),
-                    metadata = meta,
+                    metadata = new
+                    {
+                        title = meta.Title,
+                        originalTitle = meta.OriginalTitle,
+                        year = meta.Year,
+                        rating = meta.Rating,
+                        genres = meta.Genres,
+                        plot = meta.Plot
+                    },
                     posterFile,
                     fanartFile
                 });
@@ -585,6 +611,89 @@ public class TorrServerController : ControllerBase
         catch (Exception ex)
         {
             return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    // ---------- Popular Movies (open public feed, fallback for CF-protected Letterboxd popular page) ----------
+
+    [HttpGet("PopularMovies")]
+    public async Task<ActionResult> GetPopularMovies([FromQuery] bool refresh = false)
+    {
+        const string cacheKey = "__popular_movies__";
+        if (!refresh && LetterboxdCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
+        {
+            return Ok(cached.Payload);
+        }
+
+        try
+        {
+            using var handler = new HttpClientHandler
+            {
+                AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate | System.Net.DecompressionMethods.Brotli
+            };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; JellyfinTorrServerSync/1.0.1)");
+
+            var json = await client.GetStringAsync("https://s3.amazonaws.com/popular-movies/movies.json");
+            using var doc = JsonDocument.Parse(json);
+            var items = new List<object>();
+
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var el in doc.RootElement.EnumerateArray().Take(40))
+                {
+                    var title = GetString(el, "title");
+                    if (string.IsNullOrWhiteSpace(title)) continue;
+
+                    var tmdbId = el.TryGetProperty("tmdb_id", out var tp) ? tp.ToString() : string.Empty;
+                    var imdbId = GetString(el, "imdb_id");
+                    var poster = GetString(el, "poster_url");
+                    if (poster.StartsWith("http://image.tmdb.org/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        poster = "https://" + poster["http://".Length..];
+                    }
+
+                    var genres = string.Empty;
+                    if (el.TryGetProperty("genres", out var gp) && gp.ValueKind == JsonValueKind.Array)
+                    {
+                        genres = string.Join(", ", gp.EnumerateArray()
+                            .Where(g => g.ValueKind == JsonValueKind.String)
+                            .Select(g => (g.GetString() ?? string.Empty).Replace('_', ' ')));
+                    }
+
+                    var link = !string.IsNullOrWhiteSpace(tmdbId)
+                        ? $"https://letterboxd.com/tmdb/{tmdbId}/"
+                        : (!string.IsNullOrWhiteSpace(imdbId) ? $"https://letterboxd.com/imdb/{imdbId}/" : "https://letterboxd.com/films/popular/this/week/");
+
+                    items.Add(new
+                    {
+                        title,
+                        year = string.Empty,
+                        rating = string.Empty,
+                        link,
+                        poster,
+                        tmdbId,
+                        watchedDate = string.Empty,
+                        summary = genres,
+                        creator = "popular"
+                    });
+                }
+            }
+
+            var payload = new
+            {
+                username = "popular",
+                channelTitle = "Popular Movies (Letterboxd links)",
+                fetchedAt = DateTimeOffset.UtcNow,
+                items
+            };
+
+            LetterboxdCache[cacheKey] = (DateTimeOffset.UtcNow.AddMinutes(60), payload);
+            return Ok(payload);
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(502, new { error = ex.Message });
         }
     }
 
@@ -874,11 +983,13 @@ public class TorrServerController : ControllerBase
             var root = doc.Root;
             if (root == null) return dto;
 
-            dto.Title = root.Element("title")?.Value ?? fallbackTitle;
-            dto.OriginalTitle = root.Element("originaltitle")?.Value ?? string.Empty;
-            dto.Year = root.Element("year")?.Value ?? string.Empty;
-            dto.Plot = root.Element("plot")?.Value ?? string.Empty;
-            dto.Rating = root.Element("rating")?.Value ?? string.Empty;
+            dto.Title = string.IsNullOrWhiteSpace(root.Element("title")?.Value)
+                ? fallbackTitle
+                : root.Element("title")!.Value.Trim();
+            dto.OriginalTitle = root.Element("originaltitle")?.Value?.Trim() ?? string.Empty;
+            dto.Year = root.Element("year")?.Value?.Trim() ?? string.Empty;
+            dto.Plot = root.Element("plot")?.Value?.Trim() ?? string.Empty;
+            dto.Rating = (root.Element("rating")?.Value ?? root.Element("userrating")?.Value ?? string.Empty).Trim();
             dto.Genres = string.Join(", ", root.Elements("genre").Select(g => g.Value.Trim()).Where(v => !string.IsNullOrEmpty(v)));
         }
         catch

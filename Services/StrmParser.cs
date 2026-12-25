@@ -30,9 +30,10 @@ public static class StrmParser
     private static readonly RegexOptions RxOpts = RegexOptions.IgnoreCase | RegexOptions.Compiled;
 
     private static readonly Regex VersionSuffixRx = new(@"(?<=\d)v\d\b", RxOpts);
-    private static readonly Regex BracketsJunkRx = new(@"\[.*?\]|\(.*?\)|\{.*?\}", RxOpts);
+    private static readonly Regex BracketsJunkRx = new(@"\[.*?\]|\((?!\s*(?:19|20)\d{2}\s*\)).*?\)|\{.*?\}", RxOpts);
     private static readonly Regex MultiSpaceRx = new(@"\s+", RxOpts);
     private static readonly Regex SafeTitleRx = new(@"[^\p{L}\p{Nd} ._-]", RxOpts);
+    private static readonly Regex SafeFolderRx = new(@"[^\p{L}\p{Nd} ._()-]", RxOpts);
     private static readonly Regex MultiUnderscoreRx = new(@"_+", RxOpts);
     private static readonly Regex TrailingExtRx = new(@"\.(?:mkv|mp4|avi|mov|ts|m4v|webm|wmv|flv)$", RxOpts);
     private static readonly Regex SpecialsRx = new(@"(?:^|[^a-zа-яё0-9])(?:ova|oad|ona|specials?|спэшл[ыа]?|спешл[ыа]?|ова)(?:$|[^a-zа-яё0-9])", RxOpts);
@@ -115,15 +116,18 @@ public static class StrmParser
         return string.IsNullOrWhiteSpace(clean) ? "Video" : clean;
     }
 
-    public static string SanitizeFolderName(string input, bool replaceSpacesWithUnderscore)
+    public static string SanitizeFolderName(string input, bool replaceSpacesWithUnderscore, bool preserveUserInput = false)
     {
-        var clean = CleanReleaseJunk(input);
+        var clean = preserveUserInput
+            ? StripVideoExtension(input ?? string.Empty)
+            : CleanReleaseJunk(input);
+
         foreach (var c in Path.GetInvalidFileNameChars())
         {
             clean = clean.Replace(c, ' ');
         }
 
-        clean = SafeTitleRx.Replace(clean, string.Empty).Trim();
+        clean = SafeFolderRx.Replace(clean, string.Empty).Trim();
         clean = MultiSpaceRx.Replace(clean, " ").Trim(' ', '-', '_', '.');
 
         if (replaceSpacesWithUnderscore)
@@ -417,8 +421,9 @@ public static class StrmParser
         };
 
         var rootPath = isMovie ? moviesRoot : tvShowsRoot;
-        var rawFolder = string.IsNullOrWhiteSpace(customFolderName) ? torrentTitle : customFolderName;
-        var folderName = SanitizeFolderName(rawFolder, replaceSpacesWithUnderscore);
+        var hasCustomFolder = !string.IsNullOrWhiteSpace(customFolderName);
+        var rawFolder = hasCustomFolder ? customFolderName! : torrentTitle;
+        var folderName = SanitizeFolderName(rawFolder, replaceSpacesWithUnderscore, preserveUserInput: hasCustomFolder);
         var baseDir = Path.Combine(rootPath, folderName);
 
         var entries = new List<PlannedStrmEntry>();

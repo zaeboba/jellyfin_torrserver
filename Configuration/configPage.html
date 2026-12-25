@@ -781,7 +781,7 @@
                             <div class="ts-eyebrow" data-i18n="eyebrow">Jellyfin Plugin · TorrServer Collection</div>
                             <h2>
                                 TorrServer Sync
-                                <!--<span style="font-family:var(--ts-sans);font-size:11px;font-weight:700;color:var(--ts-accent);letter-spacing:0.06em;">v3.3</span>
+                                <!--<span style="font-family:var(--ts-sans);font-size:11px;font-weight:700;color:var(--ts-accent);letter-spacing:0.06em;">v1.0.1</span>
                                 <span id="tsJsState" class="ts-badge ts-badge-dead">JS: OFF</span>-->
                             </h2>
                             <small data-i18n="subtitle">Manage remote torrents, export clean Jellyfin .strm libraries, and browse Letterboxd picks</small>
@@ -868,12 +868,14 @@
                     <div class="ts-panel">
                         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:12px;">
                             <div class="ts-chips" id="tsLbPresets">
-                                <button type="button" class="ts-chip active" data-lb-user="official">@official</button>
+                                <button type="button" class="ts-chip active" data-lb-user="popular" data-i18n="lb_popular">Popular</button>
                                 <button type="button" class="ts-chip" data-lb-user="dave">@dave</button>
                                 <button type="button" class="ts-chip" data-lb-user="schaffrillas">@schaffrillas</button>
+                                <button type="button" class="ts-chip" data-lb-user="silentdawn">@silentdawn</button>
+                                <a href="https://letterboxd.com/films/popular/this/week/" target="_blank" rel="noopener noreferrer" class="ts-btn ts-btn-sm" data-i18n="lb_open_week">Popular this week ↗</a>
                             </div>
                             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                                <input type="text" id="tsLbUsername" class="ts-input" style="width:200px;" data-i18n-placeholder="ph_lb_user" placeholder="Letterboxd username" value="official" />
+                                <input type="text" id="tsLbUsername" class="ts-input" style="width:200px;" data-i18n-placeholder="ph_lb_user" placeholder="Letterboxd username" value="popular" />
                                 <button type="button" id="tsBtnLbLoad" class="ts-btn ts-btn-primary" data-i18n="btn_lb_load">Load feed</button>
                                 <button type="button" id="tsBtnLbRefresh" class="ts-btn" data-i18n="btn_lb_refresh">Refresh</button>
                             </div>
@@ -933,7 +935,7 @@
     <div id="tsModalHost" class="ts-hidden"></div>
     <div id="tsToast" class="ts-toast ts-hidden"></div>
 
-    <script type="module" crossorigin src="../TorrServerSync/assets/app.js?v=3.3"></script>
+    <script type="module" crossorigin src="../TorrServerSync/assets/app.js?v=1.0.1"></script>
 </div>
 </body>
 </html>
