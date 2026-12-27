@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.0.2.0",
+        "changelog": "Оптимизация памяти и фоновых запросов: переход на QueueLibraryScan(), кэш экспортированных хешей .strm (TTL 60с и сброс при экспорте/правке/удалении), остановка live-поллинга при скрытии страницы/вкладки и фикс ложного триггера по статусу «in db», миниатюры постеров Jellyfin (300px) с ленивой загрузкой (IntersectionObserver) и сбросом Blob URL, сохранение выбранного сервера в localStorage, потоковый парсинг JSON торрентов.",
+        "targetAbi": "10.10.0.0",
+        "sourceUrl": "https://github.com/zaeboba/jellyfin_torrserver/releases/download/release/Jellyfin.Plugin.TorrServer_1.0.2.0.zip",
+        "checksum": "",
+        "timestamp": ""
+      },
+      {
         "version": "1.0.1.0",
         "changelog": "Исправлен возврат полей NFO в модалке редактирования (camelCase/PascalCase), сохранение года в скобках в имени папки (например, Mouse (2021)), добавлена лента популярных фильмов с прямыми ссылками на Letterboxd, права 0775/0664 и опциональный chown, редактируемый предпросмотр экспорта.",
         "targetAbi": "10.10.0.0",

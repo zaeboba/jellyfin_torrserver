@@ -1,5 +1,6 @@
 const PLUGIN_ID = "a7b4c2d1-9e8f-4a3b-8c1d-2e3f4a5b6c7d";
 const LANG_KEY = "ts_sync_lang";
+const SERVER_KEY = "ts_sync_active_server";
 
 const I18N = {
     en: {
@@ -298,6 +299,20 @@ function getInitialLang() {
     return "en";
 }
 
+function getSavedServerId() {
+    try {
+        return localStorage.getItem(SERVER_KEY) || null;
+    } catch { /* ignore */ }
+    return null;
+}
+
+function saveActiveServerId(id) {
+    try {
+        if (id) localStorage.setItem(SERVER_KEY, id);
+        else localStorage.removeItem(SERVER_KEY);
+    } catch { /* ignore */ }
+}
+
 const state = {
     lang: getInitialLang(),
     config: {
@@ -310,7 +325,8 @@ const state = {
         FileOwnerUid: "",
         FileOwnerGid: ""
     },
-    activeServerId: null,
+    activeServerId: getSavedServerId(),
+    configLoaded: false,
     activeTab: "torrents",
     torrents: [],
     localItems: [],
@@ -318,6 +334,7 @@ const state = {
     lbChannelTitle: "",
     lbUser: "popular",
     blobUrls: [],
+    localObserver: null,
     loadingConfig: false,
     lastLoadAt: 0,
     liveEnabled: false,
@@ -350,6 +367,11 @@ function getPage() {
         }
     }
     return pages[pages.length - 1];
+}
+
+function isPageVisible(page) {
+    const p = page || getPage();
+    return !!p && !p.classList.contains("hide") && p.offsetParent !== null && document.visibilityState === "visible";
 }
 
 function getApiClient() {
@@ -523,17 +545,20 @@ async function apiFetch(path, options) {
     return data;
 }
 
-async function loadLocalImageInto(imgEl, rootPath, folderName, fileName) {
+async function loadLocalImageInto(imgEl, rootPath, folderName, fileName, version) {
     try {
         const client = getApiClient();
-        if (!client) return;
+        if (!client || !fileName) return;
         const token = typeof client.accessToken === "function" ? client.accessToken() : "";
-        const qs = new URLSearchParams({ rootPath, folderName, fileName }).toString();
+        const params = { rootPath, folderName, fileName };
+        if (version) params.v = String(version);
+        const qs = new URLSearchParams(params).toString();
         const resp = await fetch(client.getUrl("TorrServerSync/LocalImage?" + qs), {
             headers: token ? { "Authorization": `MediaBrowser Token="${token}"` } : {}
         });
-        if (!resp.ok) return;
+        if (!resp.ok || !imgEl.isConnected) return;
         const blob = await resp.blob();
+        if (!imgEl.isConnected) return;
         const objUrl = URL.createObjectURL(blob);
         state.blobUrls.push(objUrl);
         imgEl.src = objUrl;
@@ -548,6 +573,13 @@ function clearBlobUrls() {
     state.blobUrls = [];
 }
 
+function disconnectLocalObserver() {
+    if (state.localObserver) {
+        state.localObserver.disconnect();
+        state.localObserver = null;
+    }
+}
+
 function getActiveServer() {
     return state.config.Servers.find(s => s.Id === state.activeServerId) || state.config.Servers[0] || null;
 }
@@ -555,6 +587,7 @@ function getActiveServer() {
 function switchTab(tabName) {
     const page = getPage();
     if (!page) return;
+    const prevTab = state.activeTab;
     state.activeTab = tabName;
     page.querySelectorAll(".ts-tab").forEach(b => {
         b.classList.toggle("active", b.dataset.tab === tabName);
@@ -563,6 +596,15 @@ function switchTab(tabName) {
     page.querySelector("#tsTabLibrary").classList.toggle("ts-hidden", tabName !== "library");
     page.querySelector("#tsTabLetterboxd").classList.toggle("ts-hidden", tabName !== "letterboxd");
     page.querySelector("#tsTabSettings").classList.toggle("ts-hidden", tabName !== "settings");
+    if (prevTab === "library" && tabName !== "library") {
+        disconnectLocalObserver();
+        clearBlobUrls();
+    }
+    if (tabName === "torrents") {
+        resumeLivePollingIfNeeded();
+    } else if (prevTab === "torrents") {
+        pauseLivePolling();
+    }
     if (tabName === "library") loadLocalLibrary();
     if (tabName === "letterboxd" && state.lbItems.length === 0) loadLetterboxd(false);
     if (tabName === "settings") renderSettings();
@@ -577,9 +619,12 @@ function renderServerSelector() {
     if (state.config.Servers.length === 0) {
         const opt = document.createElement("option");
         opt.textContent = t("no_servers_opt");
-        opt.value = "";
+        opt.value = state.configLoaded ? "" : (state.activeServerId || "");
         sel.appendChild(opt);
-        state.activeServerId = null;
+        if (state.configLoaded) {
+            state.activeServerId = null;
+            saveActiveServerId(null);
+        }
         return;
     }
     state.config.Servers.forEach(s => {
@@ -590,6 +635,7 @@ function renderServerSelector() {
     });
     if (!state.config.Servers.some(s => s.Id === state.activeServerId)) {
         state.activeServerId = state.config.Servers[0].Id;
+        saveActiveServerId(state.activeServerId);
     }
     sel.value = state.activeServerId;
 }
@@ -654,6 +700,18 @@ function updateLiveButton() {
     }
 }
 
+function pauseLivePolling() {
+    if (state.liveTimer) {
+        clearInterval(state.liveTimer);
+        state.liveTimer = null;
+    }
+    if (state.liveUntil > 0 && Date.now() > state.liveUntil) {
+        state.liveUntil = 0;
+        state.liveEnabled = false;
+    }
+    updateLiveButton();
+}
+
 function stopLivePolling() {
     if (state.liveTimer) {
         clearInterval(state.liveTimer);
@@ -664,6 +722,32 @@ function stopLivePolling() {
     updateLiveButton();
 }
 
+function resumeLivePollingIfNeeded() {
+    if (!state.liveEnabled || state.activeTab !== "torrents" || !isPageVisible(getPage())) return;
+    if (state.liveUntil > 0 && Date.now() > state.liveUntil) {
+        stopLivePolling();
+        return;
+    }
+    ensureLiveInterval();
+    updateLiveButton();
+}
+
+function ensureLiveInterval() {
+    if (state.liveTimer) return;
+    state.liveTimer = setInterval(async () => {
+        if (!isPageVisible(getPage()) || state.activeTab !== "torrents") {
+            pauseLivePolling();
+            return;
+        }
+        if (state.liveUntil > 0 && Date.now() > state.liveUntil) {
+            stopLivePolling();
+            return;
+        }
+        await refreshTorrentsSilent();
+        updateLiveButton();
+    }, 1800);
+}
+
 function snapshotTorrents(list) {
     return (list || []).map(x => `${x.hash}:${(x.files || []).length}:${x.size}:${x.stat}:${x.title}`).join("|");
 }
@@ -672,7 +756,7 @@ function hasPendingTorrents(list) {
     return (list || []).some(x => {
         const files = Array.isArray(x.files) ? x.files : [];
         const stat = String(x.stat || "").toLowerCase();
-        return files.length === 0 || stat.includes("getting") || stat.includes("preload") || stat.includes("loading") || stat.includes("db");
+        return files.length === 0 || stat.includes("getting") || stat.includes("preload") || stat.includes("loading");
     });
 }
 
@@ -680,19 +764,8 @@ function startLivePolling(durationMs = 0) {
     state.liveEnabled = true;
     state.liveStartedAt = Date.now();
     state.liveUntil = durationMs > 0 ? Date.now() + durationMs : 0;
-    if (!state.liveTimer) {
-        state.liveTimer = setInterval(async () => {
-            if (!getPage() || state.activeTab !== "torrents") {
-                updateLiveButton();
-                return;
-            }
-            if (state.liveUntil > 0 && Date.now() > state.liveUntil) {
-                stopLivePolling();
-                return;
-            }
-            await refreshTorrentsSilent();
-            updateLiveButton();
-        }, 1800);
+    if (state.activeTab === "torrents" && isPageVisible(getPage())) {
+        ensureLiveInterval();
     }
     updateLiveButton();
 }
@@ -830,13 +903,31 @@ function normalizeLocalItem(it) {
         hasNfo: !!(src.hasNfo ?? src.HasNfo),
         metadata: normalizeMeta(src.metadata ?? src.Metadata),
         posterFile: src.posterFile ?? src.PosterFile ?? "",
-        fanartFile: src.fanartFile ?? src.FanartFile ?? ""
+        fanartFile: src.fanartFile ?? src.FanartFile ?? "",
+        posterVersion: src.posterVersion ?? src.PosterVersion ?? 0,
+        fanartVersion: src.fanartVersion ?? src.FanartVersion ?? 0,
+        jellyfinItemId: src.jellyfinItemId ?? src.JellyfinItemId ?? "",
+        jellyfinImageType: src.jellyfinImageType ?? src.JellyfinImageType ?? "",
+        jellyfinImageTag: src.jellyfinImageTag ?? src.JellyfinImageTag ?? ""
     };
+}
+
+function getJellyfinImageUrl(item) {
+    if (!item || !item.jellyfinItemId || !item.jellyfinImageType) return "";
+    const client = getApiClient();
+    if (!client) return "";
+    const params = { maxWidth: "300", quality: "85" };
+    if (item.jellyfinImageTag) params.tag = item.jellyfinImageTag;
+    const qs = new URLSearchParams(params).toString();
+    return client.getUrl(
+        `Items/${encodeURIComponent(item.jellyfinItemId)}/Images/${encodeURIComponent(item.jellyfinImageType)}?${qs}`
+    );
 }
 
 async function loadLocalLibrary() {
     const page = getPage();
     if (!page) return;
+    disconnectLocalObserver();
     clearBlobUrls();
     const grid = page.querySelector("#tsLibGrid");
     grid.innerHTML = `<div class="ts-empty">${esc(t("scanning_disk"))}</div>`;
@@ -850,9 +941,37 @@ async function loadLocalLibrary() {
     }
 }
 
+function loadCardPoster(card, it) {
+    const imgEl = card.querySelector(".ts-local-img");
+    if (!imgEl || imgEl.dataset.loaded === "1") return;
+    imgEl.dataset.loaded = "1";
+
+    const fallbackFile = it.posterFile || it.fanartFile;
+    const fallbackVersion = it.posterFile ? it.posterVersion : it.fanartVersion;
+    const jfUrl = getJellyfinImageUrl(it);
+
+    if (jfUrl) {
+        let fellBack = false;
+        imgEl.addEventListener("load", () => {
+            imgEl.style.display = "block";
+            const ph = imgEl.nextElementSibling;
+            if (ph) ph.style.display = "none";
+        }, { once: true });
+        imgEl.addEventListener("error", () => {
+            if (fellBack || !fallbackFile) return;
+            fellBack = true;
+            loadLocalImageInto(imgEl, it.rootPath, it.folderName, fallbackFile, fallbackVersion);
+        }, { once: true });
+        imgEl.src = jfUrl;
+    } else if (fallbackFile) {
+        loadLocalImageInto(imgEl, it.rootPath, it.folderName, fallbackFile, fallbackVersion);
+    }
+}
+
 function renderLocalLibrary() {
     const page = getPage();
     if (!page) return;
+    disconnectLocalObserver();
     clearBlobUrls();
     const q = (page.querySelector("#tsLibSearch")?.value || "").trim().toLowerCase();
     const kind = page.querySelector("#tsLibKindFilter")?.value || "all";
@@ -874,7 +993,7 @@ function renderLocalLibrary() {
     grid.innerHTML = filtered.map((it, idx) => `
         <div class="ts-card" data-idx="${idx}">
             <div class="ts-poster-wrap">
-                <img class="ts-local-img" style="display:none;" alt="" />
+                <img class="ts-local-img" style="display:none;" alt="" decoding="async" />
                 <div class="ts-poster-placeholder">${esc((it.metadata && it.metadata.title) || it.folderName)}</div>
                 <span class="ts-badge ts-badge-wait ts-poster-kind">${esc(it.kind === "movie" ? t("kind_movie") : t("kind_tv"))} · ${it.strmCount} strm</span>
                 ${it.hasNfo ? `<span class="ts-badge ts-badge-alive ts-poster-badge">NFO</span>` : ""}
@@ -889,12 +1008,29 @@ function renderLocalLibrary() {
         </div>
     `).join("");
 
+    const supportsObserver = typeof IntersectionObserver === "function";
+    if (supportsObserver) {
+        state.localObserver = new IntersectionObserver((entries, obs) => {
+            entries.forEach(entry => {
+                if (!entry.isIntersecting) return;
+                const card = entry.target;
+                obs.unobserve(card);
+                const idx = Number(card.dataset.idx);
+                if (filtered[idx]) loadCardPoster(card, filtered[idx]);
+            });
+        }, { rootMargin: "200px 0px" });
+    }
+
     filtered.forEach((it, idx) => {
         const card = grid.querySelector(`.ts-card[data-idx="${idx}"]`);
-        if (it.posterFile) {
-            loadLocalImageInto(card.querySelector(".ts-local-img"), it.rootPath, it.folderName, it.posterFile);
-        } else if (it.fanartFile) {
-            loadLocalImageInto(card.querySelector(".ts-local-img"), it.rootPath, it.folderName, it.fanartFile);
+        if (!card) return;
+        const hasPoster = !!(it.jellyfinItemId && it.jellyfinImageType) || !!(it.posterFile || it.fanartFile);
+        if (hasPoster) {
+            if (state.localObserver) {
+                state.localObserver.observe(card);
+            } else {
+                loadCardPoster(card, it);
+            }
         }
         card.addEventListener("click", () => openEditLocalModal(it));
     });
@@ -1586,6 +1722,7 @@ function bindStaticEvents(page) {
 
     page.querySelector("#tsActiveServer").addEventListener("change", (e) => {
         state.activeServerId = e.target.value;
+        saveActiveServerId(state.activeServerId);
         state.torrents = [];
         checkActiveStatus();
         loadTorrents();
@@ -1702,8 +1839,22 @@ function bindStaticEvents(page) {
         }
     });
 
-    page.addEventListener("viewshow", () => loadConfig(false));
-    page.addEventListener("pageshow", () => loadConfig(false));
+    const onPageHide = () => {
+        pauseLivePolling();
+        disconnectLocalObserver();
+        clearBlobUrls();
+    };
+    const onPageShow = () => {
+        loadConfig(false);
+        resumeLivePollingIfNeeded();
+        if (state.activeTab === "library" && state.localItems.length > 0) {
+            renderLocalLibrary();
+        }
+    };
+    page.addEventListener("viewbeforehide", onPageHide);
+    page.addEventListener("viewhide", onPageHide);
+    page.addEventListener("viewshow", onPageShow);
+    page.addEventListener("pageshow", onPageShow);
 }
 
 async function loadConfig(force) {
@@ -1715,6 +1866,7 @@ async function loadConfig(force) {
     try {
         const cfg = await fetchPluginConfig();
         state.config = normalizeConfig(cfg);
+        state.configLoaded = true;
         state.lbUser = state.config.LetterboxdUsername || "popular";
         if (state.lbUser.toLowerCase() === "official") state.lbUser = "popular";
         const lbInput = getPage()?.querySelector("#tsLbUsername");
@@ -1752,6 +1904,17 @@ function mountPage(targetPage) {
 }
 
 window.__tsMount = mountPage;
+
+if (!window.__tsVisibilityInstalled) {
+    window.__tsVisibilityInstalled = true;
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            resumeLivePollingIfNeeded();
+        } else {
+            pauseLivePolling();
+        }
+    });
+}
 
 if (!window.__tsObserverInstalled) {
     window.__tsObserverInstalled = true;

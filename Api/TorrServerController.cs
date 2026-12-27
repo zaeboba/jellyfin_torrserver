@@ -7,7 +7,9 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Jellyfin.Plugin.TorrServer.Configuration;
 using Jellyfin.Plugin.TorrServer.Services;
+using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +24,7 @@ public class TorrServerController : ControllerBase
 {
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILibraryManager _libraryManager;
+    private readonly IImageProcessor _imageProcessor;
     private readonly ILogger<TorrServerController> _logger;
 
     private static readonly Regex LinkHashRx = new(@"[?&]link=([a-fA-F0-9]{32,64}|urn:btih:[^&\s]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -29,6 +32,9 @@ public class TorrServerController : ControllerBase
     private static readonly Regex ImgSrcRx = new(@"<img[^>]+src=""([^""]+)""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex HtmlTagRx = new(@"<[^>]+>", RegexOptions.Compiled);
     private static readonly ConcurrentDictionary<string, (DateTimeOffset ExpiresAt, object Payload)> LetterboxdCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan ExportedHashesCacheTtl = TimeSpan.FromSeconds(60);
+    private static readonly object ExportedHashesLock = new();
+    private static (string RootsKey, DateTimeOffset ExpiresAt, Dictionary<string, List<string>> Map)? _exportedHashesCache;
     private static readonly string[] PosterNames = { "poster.jpg", "poster.jpeg", "poster.png", "poster.webp", "folder.jpg", "folder.png" };
     private static readonly string[] FanartNames = { "fanart.jpg", "fanart.jpeg", "fanart.png", "fanart.webp", "backdrop.jpg", "backdrop.png" };
     private static readonly Dictionary<string, string> MimeToExt = new(StringComparer.OrdinalIgnoreCase)
@@ -42,10 +48,12 @@ public class TorrServerController : ControllerBase
     public TorrServerController(
         IHttpClientFactory httpClientFactory,
         ILibraryManager libraryManager,
+        IImageProcessor imageProcessor,
         ILogger<TorrServerController> logger)
     {
         _httpClientFactory = httpClientFactory;
         _libraryManager = libraryManager;
+        _imageProcessor = imageProcessor;
         _logger = logger;
     }
 
@@ -113,17 +121,27 @@ public class TorrServerController : ControllerBase
         {
             using var client = CreateClient(node);
             var content = new StringContent("{\"action\":\"list\"}", Encoding.UTF8, "application/json");
-            var resp = await client.PostAsync($"{node.Url.TrimEnd('/')}/torrents", content);
+            using var resp = await client.PostAsync($"{node.Url.TrimEnd('/')}/torrents", content);
             resp.EnsureSuccessStatusCode();
 
-            var body = (await resp.Content.ReadAsStringAsync()).Trim();
             var exportedHashes = CollectExportedHashes(GetAllRoots());
             var list = new List<object>();
 
-            if (!string.IsNullOrEmpty(body) && body != "null")
+            await using var bodyStream = await resp.Content.ReadAsStreamAsync();
+            if (resp.Content.Headers.ContentLength != 0)
             {
-                using var doc = JsonDocument.Parse(body);
-                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                JsonDocument? doc = null;
+                try
+                {
+                    doc = await JsonDocument.ParseAsync(bodyStream);
+                }
+                catch (JsonException)
+                {
+                    doc = null;
+                }
+
+                using (doc)
+                if (doc != null && doc.RootElement.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var t in doc.RootElement.EnumerateArray())
                     {
@@ -360,6 +378,7 @@ public class TorrServerController : ControllerBase
                 if (imgPath != null) ApplyPermissions(imgPath, isDirectory: false);
             }
 
+            InvalidateExportedHashesCache();
             TriggerLibraryScanIfEnabled();
 
             return Ok(new
@@ -448,6 +467,10 @@ public class TorrServerController : ControllerBase
 
                 var posterFile = FindExistingImage(dir, PosterNames);
                 var fanartFile = FindExistingImage(dir, FanartNames);
+                var posterVersion = GetFileVersionTicks(dir, posterFile);
+                var fanartVersion = GetFileVersionTicks(dir, fanartFile);
+                var (jellyfinItemId, jellyfinImageType, jellyfinImageTag) = ResolveJellyfinImage(
+                    dir, kind, strmPaths, posterFile, fanartFile);
 
                 items.Add(new
                 {
@@ -469,7 +492,12 @@ public class TorrServerController : ControllerBase
                         plot = meta.Plot
                     },
                     posterFile,
-                    fanartFile
+                    fanartFile,
+                    posterVersion,
+                    fanartVersion,
+                    jellyfinItemId,
+                    jellyfinImageType,
+                    jellyfinImageTag
                 });
             }
         }
@@ -478,7 +506,11 @@ public class TorrServerController : ControllerBase
     }
 
     [HttpGet("LocalImage")]
-    public ActionResult GetLocalImage([FromQuery] string rootPath, [FromQuery] string folderName, [FromQuery] string fileName)
+    public ActionResult GetLocalImage(
+        [FromQuery] string rootPath,
+        [FromQuery] string folderName,
+        [FromQuery] string fileName,
+        [FromQuery] string? v = null)
     {
         if (!IsAllowedRoot(rootPath)) return Forbid();
 
@@ -492,6 +524,10 @@ public class TorrServerController : ControllerBase
             ".webp" => "image/webp",
             _ => "image/jpeg"
         };
+
+        Response.Headers["Cache-Control"] = string.IsNullOrWhiteSpace(v)
+            ? "private, no-cache"
+            : "private, max-age=86400";
 
         return PhysicalFile(full, mime);
     }
@@ -584,6 +620,7 @@ public class TorrServerController : ControllerBase
                 }
             }
 
+            InvalidateExportedHashesCache();
             TriggerLibraryScanIfEnabled();
             return Ok(new { success = true });
         }
@@ -605,6 +642,7 @@ public class TorrServerController : ControllerBase
             if (!Directory.Exists(baseFull)) return NotFound(new { error = "Папка не найдена" });
 
             Directory.Delete(baseFull, recursive: true);
+            InvalidateExportedHashesCache();
             TriggerLibraryScanIfEnabled();
             return Ok(new { success = true });
         }
@@ -688,6 +726,7 @@ public class TorrServerController : ControllerBase
                 items
             };
 
+            PruneLetterboxdCache();
             LetterboxdCache[cacheKey] = (DateTimeOffset.UtcNow.AddMinutes(60), payload);
             return Ok(payload);
         }
@@ -783,6 +822,7 @@ public class TorrServerController : ControllerBase
                 items
             };
 
+            PruneLetterboxdCache();
             LetterboxdCache[user] = (DateTimeOffset.UtcNow.AddMinutes(15), payload);
             return Ok(payload);
         }
@@ -878,7 +918,49 @@ public class TorrServerController : ControllerBase
         return combined;
     }
 
+    private static void PruneLetterboxdCache()
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var kv in LetterboxdCache)
+        {
+            if (kv.Value.ExpiresAt <= now)
+            {
+                LetterboxdCache.TryRemove(kv.Key, out _);
+            }
+        }
+    }
+
+    private static void InvalidateExportedHashesCache()
+    {
+        lock (ExportedHashesLock)
+        {
+            _exportedHashesCache = null;
+        }
+    }
+
     private Dictionary<string, List<string>> CollectExportedHashes(List<(string Path, string Kind)> roots)
+    {
+        var rootsKey = string.Join("|", roots
+            .Select(r => r.Path)
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
+        var now = DateTimeOffset.UtcNow;
+
+        lock (ExportedHashesLock)
+        {
+            if (_exportedHashesCache is { } cached
+                && cached.ExpiresAt > now
+                && string.Equals(cached.RootsKey, rootsKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return cached.Map;
+            }
+
+            var map = ScanExportedHashes(roots);
+            _exportedHashesCache = (rootsKey, now.Add(ExportedHashesCacheTtl), map);
+            return map;
+        }
+    }
+
+    private static Dictionary<string, List<string>> ScanExportedHashes(List<(string Path, string Kind)> roots)
     {
         var map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (rootPath, _) in roots)
@@ -921,6 +1003,93 @@ public class TorrServerController : ControllerBase
         }
 
         return map;
+    }
+
+    private static long GetFileVersionTicks(string dir, string? fileName)
+    {
+        if (string.IsNullOrEmpty(fileName)) return 0;
+        try
+        {
+            var full = Path.Combine(dir, fileName);
+            return System.IO.File.Exists(full) ? System.IO.File.GetLastWriteTimeUtc(full).Ticks : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private (string? ItemId, string? ImageType, string? ImageTag) ResolveJellyfinImage(
+        string dir,
+        string kind,
+        string[] strmPaths,
+        string? posterFile,
+        string? fanartFile)
+    {
+        try
+        {
+            MediaBrowser.Controller.Entities.BaseItem? item = null;
+            if (kind == "tv")
+            {
+                item = _libraryManager.FindByPath(dir, isFolder: true);
+            }
+            else
+            {
+                if (strmPaths.Length > 0)
+                {
+                    item = _libraryManager.FindByPath(strmPaths[0], isFolder: false);
+                }
+
+                item ??= _libraryManager.FindByPath(dir, isFolder: true);
+            }
+
+            if (item == null) return (null, null, null);
+
+            var itemId = item.Id.ToString("N");
+            var desiredType = !string.IsNullOrEmpty(posterFile)
+                ? ImageType.Primary
+                : (!string.IsNullOrEmpty(fanartFile) ? ImageType.Backdrop : ImageType.Primary);
+            var diskFile = desiredType == ImageType.Primary ? posterFile : fanartFile;
+
+            if (!item.HasImage(desiredType, 0))
+            {
+                // Do not substitute Jellyfin Backdrop if a local poster file exists on disk
+                if (!string.IsNullOrEmpty(posterFile))
+                {
+                    return (itemId, null, null);
+                }
+
+                var altType = desiredType == ImageType.Primary ? ImageType.Backdrop : ImageType.Primary;
+                if (!item.HasImage(altType, 0)) return (itemId, null, null);
+                desiredType = altType;
+                diskFile = altType == ImageType.Primary ? posterFile : fanartFile;
+            }
+
+            var imgInfo = item.GetImageInfo(desiredType, 0);
+            if (imgInfo == null) return (itemId, null, null);
+
+            if (!string.IsNullOrEmpty(diskFile))
+            {
+                var diskPath = Path.Combine(dir, diskFile);
+                if (System.IO.File.Exists(diskPath))
+                {
+                    var diskMtime = System.IO.File.GetLastWriteTimeUtc(diskPath);
+                    if (diskMtime > imgInfo.DateModified.ToUniversalTime().AddSeconds(1))
+                    {
+                        return (itemId, null, null);
+                    }
+                }
+            }
+
+            var tag = _imageProcessor.GetImageCacheTag(item, imgInfo);
+            var typeName = desiredType == ImageType.Backdrop ? "Backdrop" : "Primary";
+            return (itemId, typeName, tag);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not resolve Jellyfin image for {Dir}", dir);
+            return (null, null, null);
+        }
     }
 
     private static List<StrmSourceFile> ExtractTorrentFiles(JsonElement torrent)
@@ -1154,17 +1323,14 @@ public class TorrServerController : ControllerBase
     private void TriggerLibraryScanIfEnabled()
     {
         if (Plugin.Instance?.Configuration?.AutoScanLibrary != true) return;
-        _ = Task.Run(async () =>
+        try
         {
-            try
-            {
-                await _libraryManager.ValidateMediaLibrary(new Progress<double>(), CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Ошибка запуска сканирования медиатеки");
-            }
-        });
+            _libraryManager.QueueLibraryScan();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Ошибка постановки сканирования медиатеки в очередь");
+        }
     }
 
     private static string GetString(JsonElement el, string prop)
