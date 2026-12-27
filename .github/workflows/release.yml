@@ -55,19 +55,28 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          TAG="v${VERSION}"
           ZIP="${{ steps.meta.outputs.zip }}"
-          if gh release view release >/dev/null 2>&1; then
-            gh release upload release "$ZIP" --clobber
+          NOTES=$(jq -r --arg ver "$VERSION" '.[0].versions[] | select(.version == $ver) | .changelog // empty' manifest.json | head -n 1)
+          if [ -z "$NOTES" ]; then
+            NOTES="Automated release build"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+            gh release edit "$TAG" --title "$TAG" --notes "$NOTES" --latest
           else
-            gh release create release "$ZIP" --title "${{ steps.meta.outputs.version }}" --notes "Automated release build"
+            gh release create "$TAG" "$ZIP" --target "${{ github.sha }}" --title "$TAG" --notes "$NOTES" --latest
           fi
 
       - name: Update manifest.json checksum & timestamp
         run: |
           VERSION="${{ steps.meta.outputs.version }}"
+          TAG="v${VERSION}"
           MD5="${{ steps.pkg.outputs.md5 }}"
           TIMESTAMP="${{ steps.pkg.outputs.timestamp }}"
-          URL="https://github.com/${{ github.repository }}/releases/download/release/${{ steps.meta.outputs.zip }}"
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/${{ steps.meta.outputs.zip }}"
 
           jq --arg ver "$VERSION" --arg md5 "$MD5" --arg ts "$TIMESTAMP" --arg url "$URL" '
             .[0].versions |= map(
